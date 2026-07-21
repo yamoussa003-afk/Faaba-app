@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAABA — Gestion intégrée</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#F6EFE1; --surface:#FFFCF5; --surface-2:#EFE6D3;
+  --border:#E2D4B7; --border-strong:#CBB98D;
+  --text:#2C2417; --text-2:#6B5F49; --text-3:#9C9075;
+  --sidebar-bg:#1E3A2B; --sidebar-text:#E8E4D2; --sidebar-text-dim:#A9B8AC;
+  --accent:#D79A3A; --accent-text:#8A5A12;
+  --ok:#2F7D4F; --ok-bg:#E4F1E7;
+  --danger:#B33A2E; --danger-bg:#FBEAE7;
+  --warn:#B9860F; --warn-bg:#FBF1DA;
+  --radius:11px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);font-size:13.5px;line-height:1.55}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:220px;flex:none;background:var(--sidebar-bg);color:var(--sidebar-text);padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.sidebar-brand{font-weight:700;font-size:16px;color:var(--accent);padding:4px 10px 16px}
+.sidebar-brand span{display:block;font-weight:400;font-size:11px;color:var(--sidebar-text-dim);margin-top:2px}
+.sidebar nav{display:flex;flex-direction:column;gap:2px}
+.sidebar button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:none;background:transparent;color:var(--sidebar-text-dim);padding:9px 10px;border-radius:8px;font-size:13px;cursor:pointer;font-family:inherit}
+.sidebar button.active{background:rgba(255,255,255,.08);color:#fff}
+.sidebar button:hover{color:#fff}
+.badge{background:var(--danger);color:#fff;font-size:10px;font-weight:700;border-radius:99px;padding:1px 7px}
+.main{flex:1;padding:22px 26px;min-width:0}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:12px;flex-wrap:wrap}
+.topbar h1{font-size:19px;margin:0}
+.topbar p{margin:2px 0 0;color:var(--text-2);font-size:12.5px}
+.topbar-actions{display:flex;gap:8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 1px 3px rgba(60,45,10,.06)}
+.section{margin-bottom:18px}
+.grid{display:grid;gap:12px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.metric-label{font-size:12px;color:var(--text-2);margin:0 0 4px}
+.metric-value{font-size:21px;font-weight:700;margin:0}
+h2{font-size:15px;font-weight:700;margin:0 0 10px}
+h3{font-size:12px;font-weight:700;margin:16px 0 8px;color:var(--text-2);text-transform:uppercase;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--text-2);font-weight:600;font-size:11.5px;padding:6px 8px;border-bottom:1px solid var(--border-strong);position:sticky;top:0;background:var(--surface)}
+td{padding:7px 8px;border-bottom:1px solid var(--border)}
+tr:last-child td{border-bottom:none}
+.table-wrap{max-height:480px;overflow:auto}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
+.pill-danger{background:var(--danger-bg);color:var(--danger)}
+.pill-warn{background:var(--warn-bg);color:var(--warn)}
+.pill-ok{background:var(--ok-bg);color:var(--ok)}
+.pill-accent{background:#F5E4C4;color:var(--accent-text)}
+.pill-muted{background:var(--surface-2);color:var(--text-3)}
+select,input,button.btn{font-family:inherit;font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text)}
+button.btn{cursor:pointer;background:var(--surface-2)}
+button.btn:hover{background:var(--border)}
+button.btn-primary{background:var(--ok);color:#fff;border-color:var(--ok)}
+button.btn-primary:hover{opacity:.9}
+button.btn-ghost{background:transparent;border-color:var(--border-strong)}
+form.inline{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:6px;background:var(--surface-2);padding:12px;border-radius:9px}
+form.inline label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-2)}
+.muted{color:var(--text-3);font-size:12px}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.bal-bar{height:110px;display:flex;align-items:flex-end;gap:3px;background:var(--surface-2);border-radius:8px;padding:10px}
+.bal-bar div{flex:1;border-radius:2px 2px 0 0}
+.two-col{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+@media (max-width:820px){ .two-col{grid-template-columns:1fr} }
+canvas{max-height:220px}
+@media print{
+  .sidebar,.topbar-actions,.no-print{display:none !important}
+  .layout{display:block}
+  .main{padding:0}
+  body{background:#fff}
+  .card{box-shadow:none;border:1px solid #ccc}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand">FAABA<span>Pâtisserie · Boulangerie · Restauration</span></div>
+    <nav id="nav"></nav>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="page-title">—</h1>
+        <p id="page-subtitle"></p>
+      </div>
+      <div class="topbar-actions no-print">
+        <button class="btn" id="btn-refresh">↻ Actualiser les données</button>
+        <button class="btn" id="btn-export">Exporter (CSV)</button>
+      </div>
+    </div>
+    <div id="conn-banner"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<script>
+/* ============================== ÉTAT & UTILITAIRES ============================== */
+let sb = null;
+let session = null;
+let currentTab = 'dashboard';
+let charts = {};
+let dashboardChartData = {mp:0, pf:0};
+
+let state = {
+  sites:[], fournisseurs:[], articles:[], stock:[], nomenclatures:[], nomenclature_lignes:[],
+  ordres_production:[], commandes_achat:[], commandes_vente:[], mouvements:[], rubriques:[], previsions:[],
+  bsic:{id:'singleton', plafond:0, taux_annuel:0, solde_utilise:0},
+  meta:{id:'singleton', solde_initial:0}
+};
+const TABLES = ['sites','fournisseurs','articles','stock','nomenclatures','nomenclature_lignes',
+  'ordres_production','commandes_achat','commandes_vente','mouvements','rubriques','previsions'];
+
+function uid(p){ return p+'_'+Math.random().toString(36).slice(2,9); }
+function nowISO(){ return new Date().toISOString(); }
+// Date locale AAAA-MM-JJ — jamais toISOString() brut (décale le jour selon le fuseau UTC)
+function localDateStr(d=new Date()){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function sameLocalDay(isoStr, dateStr){
+  if(!isoStr) return false;
+  return localDateStr(new Date(isoStr)) === dateStr;
+}
+function fmt(n){ return Math.round(n||0).toLocaleString('fr-FR') + ' F'; }
+function siteName(id){ return state.sites.find(s=>s.id===id)?.nom || '—'; }
+function articleObj(id){ return state.articles.find(a=>a.id===id); }
+function articleName(id){ return articleObj(id)?.nom || '—'; }
+function fournisseurName(id){ return state.fournisseurs.find(f=>f.id===id)?.nom || '—'; }
+
+/* ============================== PERSISTANCE ============================== */
+let memoryFallback = {};
+async function storageGet(key){
+  try{ const r = await window.storage.get(key); return r.value; }
+  catch(e){ if(key in memoryFallback) return memoryFallback[key]; throw e; }
+}
+async function storageSet(key, value){
+  try{ await window.storage.set(key, value); }
+  catch(e){ memoryFallback[key] = value; }
+}
+async function loadConfig(){
+  try{ return JSON.parse(await storageGet('faaba_config')); }
+  catch(e){ return null; }
+}
+async function saveConfig(cfg){ await storageSet('faaba_config', JSON.stringify(cfg)); }
+
+async function saveLocal(){
+  await storageSet('faaba_local_state_v1', JSON.stringify(state));
+}
+async function loadLocal(){
+  try{
+    Object.assign(state, JSON.parse(await storageGet('faaba_local_state_v1')));
+  }catch(e){
+    if(state.sites.length===0){
+      state.sites = [
+        {id:'s_fournil', nom:'Fournil central', type:'production', created_at:nowISO()},
+        {id:'s_boutique', nom:'Boutique principale', type:'vente', created_at:nowISO()}
+      ];
+    }
+    await saveLocal();
+  }
+}
+
+async function dbInsert(table, row){
+  if(sb){ const {error} = await sb.from(table).insert(row); if(error) console.error(table, error); }
+  else { await saveLocal(); }
+}
+async function dbUpdate(table, id, patch){
+  if(sb){ const {error} = await sb.from(table).update(patch).eq('id', id); if(error) console.error(table, error); }
+  else { await saveLocal(); }
+}
+async function dbDelete(table, id){
+  if(sb){ const {error} = await sb.from(table).delete().eq('id', id); if(error) console.error(table, error); }
+  else { await saveLocal(); }
+}
+async function dbUpsertSingleton(table, row){
+  if(sb){ const {error} = await sb.from(table).upsert(row); if(error) console.error(table, error); }
+  else { await saveLocal(); }
+}
+
+async function connectSupabase(){
+  const cfg = await loadConfig();
+  if(cfg && cfg.url && cfg.anonKey){
+    if(!window.supabase || !window.supabase.createClient){
+      console.error('Librairie Supabase non chargée (ressource externe probablement bloquée).');
+      return false;
+    }
+    try{
+      sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+      const {data:sessData} = await sb.auth.getSession();
+      session = sessData.session;
+      sb.auth.onAuthStateChange(async (event, s)=>{
+        const hadSession = !!session;
+        session = s;
+        if(session && !hadSession){ await refreshAll(); subscribeRealtime(); }
+        if(!session && realtimeChannel){ sb.removeChannel(realtimeChannel); realtimeChannel=null; }
+        render();
+      });
+      if(session) { await refreshAll(); subscribeRealtime(); }
+      return true;
+    }catch(e){ console.error(e); sb=null; }
+  }
+  return false;
+}
+
+async function refreshAll(){
+  if(sb){
+    for(const t of TABLES){
+      const {data, error} = await sb.from(t).select('*');
+      if(!error) state[t] = data || [];
+      else console.error(t, error);
+    }
+    let {data:bsicRows} = await sb.from('bsic').select('*').eq('id','singleton');
+    if(bsicRows && bsicRows[0]) state.bsic = bsicRows[0];
+    else { state.bsic = {id:'singleton',plafond:0,taux_annuel:0,solde_utilise:0}; await dbUpsertSingleton('bsic', state.bsic); }
+    let {data:metaRows} = await sb.from('meta').select('*').eq('id','singleton');
+    if(metaRows && metaRows[0]) state.meta = metaRows[0];
+    else { state.meta = {id:'singleton', solde_initial:0}; await dbUpsertSingleton('meta', state.meta); }
+  } else {
+    await loadLocal();
+  }
+}
+
+let realtimeChannel = null, refreshTimer = null;
+function subscribeRealtime(){
+  if(!sb) return;
+  if(realtimeChannel) sb.removeChannel(realtimeChannel);
+  realtimeChannel = sb.channel('faaba-realtime');
+  TABLES.concat(['bsic','meta']).forEach(t=>{
+    realtimeChannel.on('postgres_changes', {event:'*', schema:'public', table:t}, ()=>{
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(async ()=>{ await refreshAll(); render(); }, 350);
+    });
+  });
+  realtimeChannel.subscribe();
+}
+
+/* ============================== LOGIQUE MÉTIER ============================== */
+function getStock(siteId, articleId){
+  const row = state.stock.find(s=>s.site_id===siteId && s.article_id===articleId);
+  return row ? row.quantite : 0;
+}
+async function setStock(siteId, articleId, qty){
+  let row = state.stock.find(s=>s.site_id===siteId && s.article_id===articleId);
+  if(row){ row.quantite = qty; await dbUpdate('stock', row.id, {quantite:qty}); }
+  else { row = {id:uid('st'), site_id:siteId, article_id:articleId, quantite:qty}; state.stock.push(row); await dbInsert('stock', row); }
+}
+async function addMouvement(articleId, siteId, type, categorie, quantite, source){
+  const row = {id:uid('mv'), article_id:articleId, site_id:siteId, type, categorie, quantite, source:source||'', created_at:nowISO()};
+  state.mouvements.unshift(row);
+  await dbInsert('mouvements', row);
+}
+async function addArticleFn(data){
+  const id = uid('art');
+  const row = {id, nom:data.nom, type:data.type, unite:data.unite, prix_unitaire:data.prixUnitaire, seuil_min:data.seuilMin, fournisseur_id:data.fournisseurId||null, created_at:nowISO()};
+  state.articles.push(row);
+  await dbInsert('articles', row);
+  return id;
+}
+async function addSite(nom, type){
+  const row = {id:uid('site'), nom, type, created_at:nowISO()};
+  state.sites.push(row); await dbInsert('sites', row);
+}
+async function addFournisseur(nom, contact){
+  const row = {id:uid('fr'), nom, contact, created_at:nowISO()};
+  state.fournisseurs.push(row); await dbInsert('fournisseurs', row);
+}
+function stockAlerts(){
+  const out=[];
+  state.sites.forEach(site=>{
+    state.articles.forEach(a=>{
+      const q = getStock(site.id,a.id);
+      if(q < a.seuil_min) out.push({site, article:a, q});
+    });
+  });
+  return out.sort((x,y)=>x.q-y.q);
+}
+function tresorerieReelle(){
+  const encaissements = state.commandes_vente.reduce((s,v)=>s+v.quantite*v.prix_unitaire,0);
+  const decaissements = state.commandes_achat.filter(c=>c.statut==='recu').reduce((s,c)=>s+c.quantite*c.prix_unitaire,0);
+  const solde = (state.meta.solde_initial||0) + encaissements - decaissements;
+  return {encaissements, decaissements, solde};
+}
+function mouvementsCaisse(){
+  // liste chronologique des opérations de caisse réelles, avec solde glissant transparent
+  const evts = [];
+  state.commandes_vente.forEach(v=>evts.push({date:v.created_at, label:`Vente — ${articleName(v.article_id)} (${siteName(v.site_id)})`, montant:v.quantite*v.prix_unitaire, sens:1}));
+  state.commandes_achat.filter(c=>c.statut==='recu').forEach(c=>evts.push({date:c.created_at, label:`Achat — ${articleName(c.article_id)} (${siteName(c.site_id)})`, montant:c.quantite*c.prix_unitaire, sens:-1}));
+  evts.sort((a,b)=> new Date(a.date) - new Date(b.date));
+  let cum = state.meta.solde_initial||0;
+  return evts.map(e=>{ cum += e.montant*e.sens; return {...e, solde:cum}; });
+}
+
+/* ============================== NAVIGATION ============================== */
+const TABS = [
+  ['dashboard','Tableau de bord'],
+  ['stock','Articles & Stock'],
+  ['achats','Achats'],
+  ['production','Production'],
+  ['ventes','Ventes'],
+  ['journal','Journal'],
+  ['alertes','Alertes'],
+  ['analyse','Analyse'],
+  ['tresorerie','Trésorerie'],
+  ['rapport','Rapport journalier'],
+  ['budget','Budget & Prévisions'],
+  ['parametres','Paramètres']
+];
+const TITLES = {
+  dashboard:['Tableau de bord','Vue d\u2019ensemble de l\u2019activité FAABA'],
+  stock:['Articles & Stock','Référentiel des articles et niveaux de stock par site'],
+  achats:['Achats','Commandes fournisseurs et réception'],
+  production:['Production','Recettes et ordres de fabrication'],
+  ventes:['Ventes','Enregistrement des ventes par site'],
+  journal:['Journal','Historique complet des mouvements de stock'],
+  alertes:['Alertes','Articles sous le seuil critique'],
+  analyse:['Analyse de valeur','Classification ABC du stock'],
+  tresorerie:['Trésorerie','Solde de caisse réel et détail vérifiable'],
+  rapport:['Rapport journalier','Synthèse imprimable d\u2019une journée'],
+  budget:['Budget & Prévisions','Prévisionnel glissant 13 semaines par rubrique'],
+  parametres:['Paramètres','Connexion Supabase, sites, fournisseurs']
+};
+
+function renderNav(){
+  const nav = document.getElementById('nav');
+  if(sb && !session){
+    nav.innerHTML = `<p class="muted" style="padding:0 10px;font-size:12px">Connectez-vous pour accéder aux modules.</p>`;
+    return;
+  }
+  const alerts = stockAlerts().length;
+  nav.innerHTML = TABS.map(([id,label])=>{
+    const badge = id==='alertes' && alerts>0 ? `<span class="badge">${alerts}</span>` : '';
+    return `<button data-tab="${id}" class="${currentTab===id?'active':''}"><span>${label}</span>${badge}</button>`;
+  }).join('');
+  nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{ currentTab=b.dataset.tab; render(); });
+  if(sb && session){
+    const out = document.createElement('button');
+    out.style.marginTop = '10px';
+    out.style.borderTop = '1px solid rgba(255,255,255,.1)';
+    out.style.paddingTop = '14px';
+    out.innerHTML = `<span>↪ Se déconnecter (${session.user.email})</span>`;
+    out.onclick = async ()=>{ await sb.auth.signOut(); };
+    nav.appendChild(out);
+  }
+}
+
+function renderLogin(){
+  return `
+  <div class="card" style="max-width:380px;margin:60px auto">
+    <h2>Connexion</h2>
+    <p class="muted">Connectez-vous avec votre compte FAABA pour accéder aux données.</p>
+    <form id="form-login" style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2)">Email<input type="email" name="email" required></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2)">Mot de passe<input type="password" name="password" required minlength="6"></label>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button class="btn btn-primary" type="submit" name="action" value="signin" style="flex:1">Se connecter</button>
+        <button class="btn" type="submit" name="action" value="signup" style="flex:1">Créer un compte</button>
+      </div>
+      <p id="login-msg" class="muted" style="margin:4px 0 0"></p>
+    </form>
+  </div>`;
+}
+function bindLoginHandlers(){
+  const f = document.getElementById('form-login');
+  if(!f) return;
+  f.querySelectorAll('button[type=submit]').forEach(btn=>{
+    btn.onclick = async (e)=>{
+      e.preventDefault();
+      const email = f.email.value.trim(), password = f.password.value;
+      const msg = document.getElementById('login-msg');
+      msg.textContent = 'Veuillez patienter…';
+      try{
+        if(btn.value==='signup'){
+          const {error} = await sb.auth.signUp({email, password});
+          if(error) throw error;
+          msg.textContent = "Compte créé. Si la confirmation par email est activée, vérifiez votre boîte mail avant de vous connecter.";
+        } else {
+          const {error} = await sb.auth.signInWithPassword({email, password});
+          if(error) throw error;
+        }
+      }catch(err){ msg.textContent = err.message || 'Erreur de connexion.'; }
+    };
+  });
+}
+function renderConnBanner(){
+  const el = document.getElementById('conn-banner');
+  if(sb){
+    el.innerHTML = `<p class="muted no-print" style="margin:0 0 12px"><span class="status-dot" style="background:var(--ok)"></span>Connecté à Supabase — données partagées et synchronisées en temps réel.</p>`;
+  } else if(!window.supabase){
+    el.innerHTML = `<p class="muted no-print" style="margin:0 0 12px"><span class="status-dot" style="background:var(--danger)"></span>La librairie Supabase n'a pas pu se charger depuis le CDN (ressource externe bloquée dans cet environnement). Téléchargez le fichier et ouvrez-le directement dans votre navigateur.</p>`;
+  } else {
+    el.innerHTML = `<p class="muted no-print" style="margin:0 0 12px"><span class="status-dot" style="background:var(--warn)"></span>Mode local (non partagé) — renseignez Supabase dans Paramètres pour synchroniser entre plusieurs postes.</p>`;
+  }
+}
+
+/* ============================== FORMULAIRE ARTICLE (RÉUTILISABLE) ============================== */
+function articleFormHTML(formId, fixedType){
+  return `
+  <form class="inline" id="${formId}">
+    <label>Nom<input type="text" name="nom" placeholder="Ex : Farine T45" required></label>
+    ${fixedType ? `<input type="hidden" name="type" value="${fixedType}">` : `<label>Type<select name="type"><option value="MP">Matière première</option><option value="PF">Produit fini</option></select></label>`}
+    <label>Unité<input type="text" name="unite" placeholder="kg, unité..." value="kg" required></label>
+    <label>Prix unitaire<input type="number" name="prixUnitaire" min="0" value="500"></label>
+    <label>Seuil min<input type="number" name="seuilMin" min="0" value="10"></label>
+    <label>Fournisseur<select name="fournisseurId"><option value="">—</option>${state.fournisseurs.map(f=>`<option value="${f.id}">${f.nom}</option>`).join('')}</select></label>
+    <button class="btn btn-primary" type="submit">Ajouter l'article</button>
+  </form>`;
+}
+function bindArticleForm(formId){
+  const form = document.getElementById(formId);
+  if(!form) return;
+  form.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(form);
+    await addArticleFn({
+      nom:f.get('nom'), type:f.get('type'), unite:f.get('unite'),
+      prixUnitaire:parseFloat(f.get('prixUnitaire'))||0, seuilMin:parseFloat(f.get('seuilMin'))||0,
+      fournisseurId:f.get('fournisseurId')||null
+    });
+    render();
+  };
+}
+
+/* ============================== VUES ============================== */
+function renderDashboard(){
+  const alerts = stockAlerts();
+  const tr = tresorerieReelle();
+  const enCours = state.ordres_production.length; // historique complet, pas de notion de "en cours" distincte ici
+  const stockValueMP = state.articles.filter(a=>a.type==='MP').reduce((s,a)=>s+state.sites.reduce((s2,site)=>s2+getStock(site.id,a.id),0)*a.prix_unitaire,0);
+  const stockValuePF = state.articles.filter(a=>a.type==='PF').reduce((s,a)=>s+state.sites.reduce((s2,site)=>s2+getStock(site.id,a.id),0)*a.prix_unitaire,0);
+  dashboardChartData = {mp:stockValueMP, pf:stockValuePF};
+  const top = [...state.articles].map(a=>({a, val:state.sites.reduce((s,site)=>s+getStock(site.id,a.id),0)*a.prix_unitaire}))
+    .sort((x,y)=>y.val-x.val).slice(0,5);
+  return `
+  <div class="section grid g4">
+    <div class="card"><p class="metric-label">Solde de caisse réel</p><p class="metric-value" style="color:${tr.solde<0?'var(--danger)':'var(--text)'}">${fmt(tr.solde)}</p></div>
+    <div class="card"><p class="metric-label">Encaissements cumulés</p><p class="metric-value" style="color:var(--ok)">${fmt(tr.encaissements)}</p></div>
+    <div class="card"><p class="metric-label">Décaissements cumulés</p><p class="metric-value" style="color:var(--danger)">${fmt(tr.decaissements)}</p></div>
+    <div class="card"><p class="metric-label">Alertes stock</p><p class="metric-value" style="color:${alerts.length?'var(--danger)':'var(--text)'}">${alerts.length}</p></div>
+  </div>
+  <div class="section two-col">
+    <div class="card">
+      <h2>Valeur du stock par catégorie</h2>
+      <canvas id="chart-stock"></canvas>
+    </div>
+    <div class="card">
+      <h2>Top références (valeur en stock)</h2>
+      <table><tr><th>Article</th><th>Type</th><th>Valeur</th></tr>
+      ${top.map(t=>`<tr><td>${t.a.nom}</td><td><span class="pill pill-accent">${t.a.type}</span></td><td>${fmt(t.val)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucun article.</td></tr>'}
+      </table>
+    </div>
+  </div>
+  <div class="section card">
+    <h2>Alertes récentes</h2>
+    ${alerts.length===0?'<p class="muted">Aucune alerte.</p>':`<table><tr><th>Article</th><th>Site</th><th>Stock</th><th>Seuil</th></tr>
+    ${alerts.slice(0,6).map(a=>`<tr><td>${a.article.nom}</td><td>${a.site.nom}</td><td>${a.q}</td><td class="muted">${a.article.seuil_min}</td></tr>`).join('')}</table>`}
+  </div>`;
+}
+
+function renderStock(){
+  return `
+  <div class="section card">
+    <h2>Stock par site</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Article</th><th>Type</th>${state.sites.map(s=>`<th>${s.nom}</th>`).join('')}<th>Seuil min</th><th>Prix unitaire</th></tr>
+      ${state.articles.map(a=>`<tr>
+        <td>${a.nom}</td><td><span class="pill pill-accent">${a.type}</span></td>
+        ${state.sites.map(s=>{ const q=getStock(s.id,a.id); const low=q<a.seuil_min; return `<td style="${low?'color:var(--danger);font-weight:600':''}">${q} ${a.unite}</td>`; }).join('')}
+        <td class="muted">${a.seuil_min}</td><td class="muted">${fmt(a.prix_unitaire)}</td>
+      </tr>`).join('') || `<tr><td colspan="${2+state.sites.length+2}" class="muted">Aucun article. Ajoutez-en un ci-dessous.</td></tr>`}
+    </table></div>
+  </div>
+  <div class="section card">
+    <h2>Ajouter un nouvel article</h2>
+    ${articleFormHTML('form-article-stock')}
+  </div>
+  <div class="section card">
+    <h2>Transfert entre sites</h2>
+    <form class="inline" id="form-transfert">
+      <label>Article<select name="articleId">${state.articles.map(a=>`<option value="${a.id}">${a.nom}</option>`).join('')}</select></label>
+      <label>Site origine<select name="origineId">${state.sites.map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Site destination<select name="destId">${state.sites.map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Quantité<input type="number" name="quantite" min="0" step="0.1" value="1"></label>
+      <button class="btn btn-primary" type="submit">Transférer</button>
+    </form>
+  </div>`;
+}
+
+function renderAchats(){
+  const mp = state.articles.filter(a=>a.type==='MP');
+  const list = [...state.commandes_achat].sort((a,b)=> new Date(b.created_at)-new Date(a.created_at));
+  return `
+  <div class="section card">
+    <h2>Nouvelle commande fournisseur</h2>
+    <form class="inline" id="form-achat">
+      <label>Fournisseur<select name="fournisseurId">${state.fournisseurs.map(f=>`<option value="${f.id}">${f.nom}</option>`).join('')}</select></label>
+      <label>Article<select name="articleId" id="achat-article">${mp.map(a=>`<option value="${a.id}" data-prix="${a.prix_unitaire}">${a.nom}</option>`).join('')}</select></label>
+      <label>Site destination<select name="siteId">${state.sites.map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Quantité<input type="number" name="quantite" min="0" step="0.1" value="10"></label>
+      <label>Prix unitaire réel<input type="number" name="prixUnitaire" id="achat-prix" min="0" value="${mp[0]?mp[0].prix_unitaire:0}"></label>
+      <button class="btn btn-primary" type="submit">Passer commande</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Ajouter une nouvelle matière première</h2>
+    ${articleFormHTML('form-article-achats','MP')}
+  </div>
+  <div class="section card">
+    <h2>Commandes (historique complet)</h2>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Fournisseur</th><th>Article</th><th>Site</th><th>Quantité</th><th>Montant</th><th>Statut</th><th></th></tr>
+    ${list.map(c=>`<tr>
+      <td class="muted">${new Date(c.created_at).toLocaleString('fr-FR')}</td>
+      <td>${fournisseurName(c.fournisseur_id)}</td><td>${articleName(c.article_id)}</td><td>${siteName(c.site_id)}</td>
+      <td>${c.quantite}</td><td>${fmt(c.quantite*c.prix_unitaire)}</td>
+      <td><span class="pill ${c.statut==='recu'?'pill-ok':'pill-warn'}">${c.statut==='recu'?'reçu':'en attente'}</span></td>
+      <td>${c.statut==='en_attente'?`<button class="btn" data-receive="${c.id}">Réceptionner</button>`:''}</td>
+    </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune commande.</td></tr>'}
+    </table></div>
+  </div>`;
+}
+
+function renderProduction(){
+  const list = [...state.ordres_production].sort((a,b)=> new Date(b.created_at)-new Date(a.created_at));
+  return `
+  <div class="section card">
+    <h2>Lancer une production</h2>
+    <form class="inline" id="form-prod">
+      <label>Recette<select name="nomenclatureId">${state.nomenclatures.map(n=>`<option value="${n.id}">${n.nom}</option>`).join('') || '<option value="">Aucune recette</option>'}</select></label>
+      <label>Site<select name="siteId">${state.sites.filter(s=>s.type!=='vente').map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Nb de fournées<input type="number" name="fois" min="1" value="1"></label>
+      <label>Perte estimée %<input type="number" name="perte" min="0" max="50" value="5"></label>
+      <label>Coût main d'œuvre (optionnel)<input type="number" name="coutMainOeuvre" min="0" value="0"></label>
+      <button class="btn btn-primary" type="submit">Lancer</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Créer une recette (nomenclature)</h2>
+    <form class="inline" id="form-nomenclature">
+      <label>Nom de la recette<input type="text" name="nom" placeholder="Ex : Recette baguette (x20)" required></label>
+      <label>Article produit<select name="articleProduitId">${state.articles.filter(a=>a.type==='PF').map(a=>`<option value="${a.id}">${a.nom}</option>`).join('') || "<option value=\"\">Créez d'abord un produit fini</option>"}</select></label>
+      <label>Quantité produite<input type="number" name="quantiteProduite" min="1" value="20"></label>
+      <label>Ingrédient 1<select name="ing1">${state.articles.filter(a=>a.type==='MP').map(a=>`<option value="${a.id}">${a.nom}</option>`).join('')}</select></label>
+      <label>Qté 1<input type="number" name="qte1" step="0.01" value="1"></label>
+      <label>Ingrédient 2 (optionnel)<select name="ing2"><option value="">—</option>${state.articles.filter(a=>a.type==='MP').map(a=>`<option value="${a.id}">${a.nom}</option>`).join('')}</select></label>
+      <label>Qté 2<input type="number" name="qte2" step="0.01" value="0"></label>
+      <button class="btn btn-primary" type="submit">Créer la recette</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Ajouter un article (ingrédient ou produit)</h2>
+    ${articleFormHTML('form-article-production')}
+  </div>
+  <div class="section card">
+    <h2>Recettes existantes — coût théorique</h2>
+    ${state.nomenclatures.map(n=>{
+      const lignes = state.nomenclature_lignes.filter(l=>l.nomenclature_id===n.id);
+      const coutTotal = lignes.reduce((s,l)=>s+l.quantite*(articleObj(l.article_id)?.prix_unitaire||0),0);
+      const coutUnitaire = n.quantite_produite>0 ? coutTotal/n.quantite_produite : 0;
+      const prixVente = articleObj(n.article_produit_id)?.prix_unitaire || 0;
+      const marge = prixVente>0 ? ((prixVente-coutUnitaire)/prixVente*100) : null;
+      return `<h3>${n.nom} → ${articleName(n.article_produit_id)} (x${n.quantite_produite})</h3>
+      <table><tr><th>Ingrédient</th><th>Quantité</th><th>Coût</th></tr>
+      ${lignes.map(l=>`<tr><td>${articleName(l.article_id)}</td><td>${l.quantite} ${articleObj(l.article_id)?.unite||''}</td><td class="muted">${fmt(l.quantite*(articleObj(l.article_id)?.prix_unitaire||0))}</td></tr>`).join('')}
+      </table>
+      <div class="grid g4" style="margin-top:8px">
+        <div><p class="metric-label">Coût matière / unité</p><p class="metric-value" style="font-size:16px">${fmt(coutUnitaire)}</p></div>
+        <div><p class="metric-label">Prix de vente</p><p class="metric-value" style="font-size:16px">${fmt(prixVente)}</p></div>
+        <div><p class="metric-label">Marge</p><p class="metric-value" style="font-size:16px;color:${marge===null?'var(--text)':marge<20?'var(--danger)':marge<40?'var(--warn)':'var(--ok)'}">${marge===null?'—':marge.toFixed(0)+'%'}</p></div>
+      </div>`;
+    }).join('') || '<p class="muted">Aucune recette pour le moment.</p>'}
+  </div>
+  <div class="section card">
+    <h2>Historique de production (complet)</h2>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Recette</th><th>Site</th><th>Obtenu</th><th>Perte</th><th>Coût total</th><th>Coût / unité</th></tr>
+    ${list.map(o=>`<tr><td class="muted">${new Date(o.created_at).toLocaleString('fr-FR')}</td><td>${state.nomenclatures.find(n=>n.id===o.nomenclature_id)?.nom||'—'}</td><td>${siteName(o.site_id)}</td><td>${o.quantite_obtenue}</td><td>${o.perte}%</td><td>${fmt(o.cout_revient||0)}</td><td class="muted">${fmt(o.quantite_obtenue>0?(o.cout_revient||0)/o.quantite_obtenue:0)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun ordre.</td></tr>'}
+    </table></div>
+  </div>`;
+}
+
+function renderVentes(){
+  const pf = state.articles.filter(a=>a.type==='PF');
+  const list = [...state.commandes_vente].sort((a,b)=> new Date(b.created_at)-new Date(a.created_at));
+  return `
+  <div class="section card">
+    <h2>Nouvelle vente</h2>
+    <form class="inline" id="form-vente">
+      <label>Site<select name="siteId">${state.sites.filter(s=>s.type!=='production').map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Article<select name="articleId" id="vente-article">${pf.map(a=>`<option value="${a.id}" data-prix="${a.prix_unitaire}">${a.nom}</option>`).join('')}</select></label>
+      <label>Quantité<input type="number" name="quantite" min="1" value="1"></label>
+      <label>Prix unitaire réel<input type="number" name="prixUnitaire" id="vente-prix" min="0" value="${pf[0]?pf[0].prix_unitaire:0}"></label>
+      <button class="btn btn-primary" type="submit">Valider la vente</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Ajouter un nouveau produit fini</h2>
+    ${articleFormHTML('form-article-ventes','PF')}
+  </div>
+  <div class="section card">
+    <h2>Ventes (historique complet)</h2>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Site</th><th>Article</th><th>Quantité</th><th>Montant</th></tr>
+    ${list.map(v=>`<tr><td class="muted">${new Date(v.created_at).toLocaleString('fr-FR')}</td><td>${siteName(v.site_id)}</td><td>${articleName(v.article_id)}</td><td>${v.quantite}</td><td>${fmt(v.quantite*v.prix_unitaire)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune vente.</td></tr>'}
+    </table></div>
+  </div>`;
+}
+
+function renderJournal(){
+  const list = [...state.mouvements].sort((a,b)=> new Date(b.created_at)-new Date(a.created_at));
+  return `
+  <div class="section card">
+    <h2>Ajustement manuel de stock</h2>
+    <form class="inline" id="form-ajustement">
+      <label>Article<select name="articleId">${state.articles.map(a=>`<option value="${a.id}">${a.nom}</option>`).join('')}</select></label>
+      <label>Site<select name="siteId">${state.sites.map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Sens<select name="type"><option value="entree">Entrée</option><option value="sortie">Sortie</option></select></label>
+      <label>Quantité<input type="number" name="quantite" min="0" step="0.1" value="1"></label>
+      <label>Motif<input type="text" name="motif" placeholder="Ex : casse, inventaire..."></label>
+      <button class="btn btn-primary" type="submit">Enregistrer l'ajustement</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Journal des mouvements (historique complet, sans limite)</h2>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Article</th><th>Site</th><th>Catégorie</th><th>Type</th><th>Quantité</th><th>Détail</th></tr>
+    ${list.map(m=>`<tr>
+      <td class="muted">${new Date(m.created_at).toLocaleString('fr-FR')}</td>
+      <td>${articleName(m.article_id)}</td><td>${siteName(m.site_id)}</td>
+      <td><span class="pill pill-muted">${m.categorie}</span></td>
+      <td><span class="pill ${m.type==='entree'?'pill-ok':'pill-danger'}">${m.type}</span></td>
+      <td>${m.quantite}</td><td class="muted">${m.source||''}</td>
+    </tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun mouvement.</td></tr>'}
+    </table></div>
+  </div>`;
+}
+
+function renderAlertes(){
+  const alerts = stockAlerts();
+  return `
+  <div class="section card">
+    <h2>Articles sous le seuil critique</h2>
+    ${alerts.length===0?'<p class="muted">Aucune alerte — tous les stocks sont au-dessus de leur seuil.</p>':`
+    <table><tr><th>Article</th><th>Site</th><th>Stock actuel</th><th>Seuil min</th><th>Statut</th></tr>
+    ${alerts.map(a=>`<tr><td>${a.article.nom}</td><td>${a.site.nom}</td><td>${a.q} ${a.article.unite}</td><td>${a.article.seuil_min}</td>
+      <td><span class="pill ${a.q<=0?'pill-danger':'pill-warn'}">${a.q<=0?'rupture':'seuil bas'}</span></td></tr>`).join('')}
+    </table>`}
+  </div>`;
+}
+
+function renderAnalyse(){
+  function abc(type){
+    const items = state.articles.filter(a=>a.type===type).map(a=>{
+      const qty = state.sites.reduce((s,site)=>s+getStock(site.id,a.id),0);
+      return {a, value:qty*a.prix_unitaire};
+    }).sort((x,y)=>y.value-x.value);
+    const total = items.reduce((s,i)=>s+i.value,0)||1;
+    let cum=0;
+    return items.map(i=>{ cum+=i.value; const cumPct=cum/total*100; const cls = cumPct<=80?'A':cumPct<=95?'B':'C'; return {...i, cumPct, cls}; });
+  }
+  function table(items, label){
+    if(items.length===0) return `<p class="muted">Aucun article de type ${label}.</p>`;
+    return `<table><tr><th>Article</th><th>Valeur stock</th><th>% cumulé</th><th>Classe</th></tr>
+    ${items.map(i=>`<tr><td>${i.a.nom}</td><td>${fmt(i.value)}</td><td class="muted">${i.cumPct.toFixed(1)}%</td>
+      <td><span class="pill ${i.cls==='A'?'pill-accent':i.cls==='B'?'pill-warn':'pill-muted'}">${i.cls}</span></td></tr>`).join('')}
+    </table>`;
+  }
+  return `
+  <div class="section card"><h2>Matières premières</h2>${table(abc('MP'),'matière première')}</div>
+  <div class="section card"><h2>Produits finis</h2>${table(abc('PF'),'produit fini')}</div>
+  <p class="muted section">Classe A = 80% de la valeur cumulée (priorité de gestion) · B = jusqu'à 95% · C = le reste.</p>`;
+}
+
+function renderTresorerie(){
+  const evts = mouvementsCaisse();
+  const tr = tresorerieReelle();
+  const max = Math.max(...evts.map(e=>Math.abs(e.solde)), Math.abs(state.meta.solde_initial||0), 1);
+  return `
+  <div class="section grid g4">
+    <div class="card"><p class="metric-label">Solde initial</p><p class="metric-value">${fmt(state.meta.solde_initial||0)}</p></div>
+    <div class="card"><p class="metric-label">Encaissements</p><p class="metric-value" style="color:var(--ok)">${fmt(tr.encaissements)}</p></div>
+    <div class="card"><p class="metric-label">Décaissements</p><p class="metric-value" style="color:var(--danger)">${fmt(tr.decaissements)}</p></div>
+    <div class="card"><p class="metric-label">Solde actuel</p><p class="metric-value" style="color:${tr.solde<0?'var(--danger)':'var(--text)'}">${fmt(tr.solde)}</p></div>
+  </div>
+  <div class="section card">
+    <h2>Évolution du solde</h2>
+    <div class="bal-bar">${evts.map(e=>`<div style="height:${Math.max(6,Math.abs(e.solde)/max*100)}%;background:${e.solde<0?'var(--danger)':'var(--ok)'}" title="${fmt(e.solde)}"></div>`).join('') || '<span class="muted">Aucune opération.</span>'}</div>
+  </div>
+  <div class="section card">
+    <h2>Détail vérifiable du calcul (chronologique)</h2>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Opération</th><th>Sens</th><th>Montant</th><th>Solde après</th></tr>
+    <tr><td class="muted">—</td><td>Solde initial</td><td>—</td><td>—</td><td>${fmt(state.meta.solde_initial||0)}</td></tr>
+    ${evts.map(e=>`<tr><td class="muted">${new Date(e.date).toLocaleString('fr-FR')}</td><td>${e.label}</td>
+      <td><span class="pill ${e.sens>0?'pill-ok':'pill-danger'}">${e.sens>0?'encaissement':'décaissement'}</span></td>
+      <td>${fmt(e.montant)}</td><td>${fmt(e.solde)}</td></tr>`).join('')}
+    </table></div>
+  </div>`;
+}
+
+function renderRapport(){
+  const dateSel = window.__rapportDate || localDateStr();
+  const achatsJour = state.commandes_achat.filter(c=>c.statut==='recu' && sameLocalDay(c.created_at, dateSel));
+  const ventesJour = state.commandes_vente.filter(v=>sameLocalDay(v.created_at, dateSel));
+  const prodJour = state.ordres_production.filter(o=>sameLocalDay(o.created_at, dateSel));
+  const mvtJour = state.mouvements.filter(m=>sameLocalDay(m.created_at, dateSel));
+  const totalVentes = ventesJour.reduce((s,v)=>s+v.quantite*v.prix_unitaire,0);
+  const totalAchats = achatsJour.reduce((s,c)=>s+c.quantite*c.prix_unitaire,0);
+  return `
+  <div class="section card no-print">
+    <form class="inline" id="form-rapport-date" style="margin:0">
+      <label>Date du rapport<input type="date" name="date" value="${dateSel}"></label>
+      <button class="btn btn-primary" type="submit">Afficher</button>
+      <button class="btn" type="button" id="btn-print">Imprimer / Enregistrer en PDF</button>
+    </form>
+  </div>
+  <div class="card section">
+    <h2>Rapport journalier — ${new Date(dateSel+'T00:00:00').toLocaleDateString('fr-FR',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}</h2>
+    <div class="grid g4 section">
+      <div><p class="metric-label">Ventes du jour</p><p class="metric-value" style="color:var(--ok)">${fmt(totalVentes)}</p></div>
+      <div><p class="metric-label">Achats reçus</p><p class="metric-value" style="color:var(--danger)">${fmt(totalAchats)}</p></div>
+      <div><p class="metric-label">Ordres de production</p><p class="metric-value">${prodJour.length}</p></div>
+      <div><p class="metric-label">Mouvements de stock</p><p class="metric-value">${mvtJour.length}</p></div>
+    </div>
+    <h3>Ventes</h3>
+    <table><tr><th>Heure</th><th>Site</th><th>Article</th><th>Qté</th><th>Montant</th></tr>
+    ${ventesJour.map(v=>`<tr><td class="muted">${new Date(v.created_at).toLocaleTimeString('fr-FR')}</td><td>${siteName(v.site_id)}</td><td>${articleName(v.article_id)}</td><td>${v.quantite}</td><td>${fmt(v.quantite*v.prix_unitaire)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune vente.</td></tr>'}
+    </table>
+    <h3>Achats reçus</h3>
+    <table><tr><th>Heure</th><th>Site</th><th>Article</th><th>Qté</th><th>Montant</th></tr>
+    ${achatsJour.map(c=>`<tr><td class="muted">${new Date(c.created_at).toLocaleTimeString('fr-FR')}</td><td>${siteName(c.site_id)}</td><td>${articleName(c.article_id)}</td><td>${c.quantite}</td><td>${fmt(c.quantite*c.prix_unitaire)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucun achat.</td></tr>'}
+    </table>
+    <h3>Production</h3>
+    <table><tr><th>Heure</th><th>Recette</th><th>Site</th><th>Obtenu</th></tr>
+    ${prodJour.map(o=>`<tr><td class="muted">${new Date(o.created_at).toLocaleTimeString('fr-FR')}</td><td>${state.nomenclatures.find(n=>n.id===o.nomenclature_id)?.nom||'—'}</td><td>${siteName(o.site_id)}</td><td>${o.quantite_obtenue}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Aucune production.</td></tr>'}
+    </table>
+  </div>`;
+}
+
+function renderBudget(){
+  const semaines = Array.from({length:13},(_,i)=>i+1);
+  const rows = state.rubriques.map(r=>{
+    const cells = semaines.map(s=>{
+      const p = state.previsions.find(x=>x.rubrique_id===r.id && x.semaine===s);
+      return {p, val: p ? (p.montant_realise!=null?p.montant_realise:p.montant_prevu) : 0};
+    });
+    return {r, cells};
+  });
+  const soldes = [];
+  let cum = state.meta.solde_initial||0;
+  for(let i=0;i<13;i++){
+    let net=0;
+    rows.forEach(row=>{ const v=row.cells[i].val; net += row.r.type_mvt==='encaissement'?v:-v; });
+    cum += net; soldes.push(cum);
+  }
+  return `
+  <div class="section card">
+    <h2>Ligne de crédit BSIC</h2>
+    <div class="grid g4">
+      <div><p class="metric-label">Plafond</p><p class="metric-value">${fmt(state.bsic.plafond)}</p></div>
+      <div><p class="metric-label">Utilisé</p><p class="metric-value">${fmt(state.bsic.solde_utilise)}</p></div>
+      <div><p class="metric-label">Disponible</p><p class="metric-value">${fmt(state.bsic.plafond-state.bsic.solde_utilise)}</p></div>
+      <div><p class="metric-label">Taux annuel</p><p class="metric-value">${((state.bsic.taux_annuel||0)*100).toFixed(1)}%</p></div>
+    </div>
+  </div>
+  <div class="section card">
+    <h2>Rubriques</h2>
+    <form class="inline" id="form-rubrique">
+      <label>Nom de la rubrique<input type="text" name="nom" placeholder="Ex : Loyer atelier" required></label>
+      <label>Type<select name="typeMvt"><option value="encaissement">Encaissement</option><option value="decaissement">Décaissement</option></select></label>
+      <button class="btn btn-primary" type="submit">Ajouter la rubrique</button>
+      ${state.rubriques.length?`<button class="btn" type="button" id="btn-vider-rubriques">Vider toutes les rubriques</button>`:''}
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Comparatif budget vs réel — projection glissante 13 semaines</h2>
+    ${rows.length===0?'<p class="muted">Aucune rubrique. Ajoutez-en une ci-dessus.</p>':`
+    <div class="table-wrap"><table>
+      <tr><th>Rubrique</th>${semaines.map(s=>`<th>S${s}</th>`).join('')}</tr>
+      ${rows.map(row=>`<tr><td>${row.r.nom} <span class="muted">(${row.r.type_mvt==='encaissement'?'enc.':'déc.'})</span></td>${row.cells.map((c,i)=>`<td><input type="number" data-rubrique="${row.r.id}" data-semaine="${i+1}" value="${Math.round(c.val)}" style="width:64px;padding:3px 5px;font-size:12px"></td>`).join('')}</tr>`).join('')}
+      <tr style="font-weight:700"><td>Solde cumulé</td>${soldes.map(v=>`<td style="color:${v<0?'var(--danger)':'var(--text)'}">${Math.round(v/1000)}k</td>`).join('')}</tr>
+    </table></div>
+    <p class="muted section">Montants en FCFA, modifiables directement. Le solde cumulé se recalcule automatiquement.</p>`}
+  </div>`;
+}
+
+function renderParametres(){
+  return `
+  <div class="section card">
+    <h2>Connexion Supabase</h2>
+    <p class="muted">Créez un projet gratuit sur supabase.com, exécutez le script SQL fourni, puis collez l'URL du projet et la clé publique (anon key) ci-dessous.</p>
+    <form class="inline" id="form-supabase">
+      <label style="min-width:280px">URL du projet<input type="text" name="url" placeholder="https://xxxx.supabase.co"></label>
+      <label style="min-width:320px">Clé anon (publique)<input type="text" name="anonKey" placeholder="eyJhbGciOi..."></label>
+      <button class="btn btn-primary" type="submit">Connecter</button>
+      ${sb?`<button class="btn" type="button" id="btn-disconnect">Repasser en local</button>`:''}
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Solde de trésorerie initial</h2>
+    <form class="inline" id="form-solde-initial">
+      <label>Solde de départ (FCFA)<input type="number" name="soldeInitial" value="${state.meta.solde_initial||0}"></label>
+      <button class="btn btn-primary" type="submit">Enregistrer</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Ligne de crédit BSIC</h2>
+    <form class="inline" id="form-bsic">
+      <label>Plafond<input type="number" name="plafond" value="${state.bsic.plafond}"></label>
+      <label>Taux annuel (%)<input type="number" step="0.1" name="taux" value="${(state.bsic.taux_annuel*100).toFixed(1)}"></label>
+      <label>Solde utilisé<input type="number" name="soldeUtilise" value="${state.bsic.solde_utilise}"></label>
+      <button class="btn btn-primary" type="submit">Enregistrer</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Sites</h2>
+    <table><tr><th>Nom</th><th>Type</th></tr>${state.sites.map(s=>`<tr><td>${s.nom}</td><td><span class="pill pill-muted">${s.type}</span></td></tr>`).join('') || '<tr><td colspan="2" class="muted">Aucun site.</td></tr>'}</table>
+    <form class="inline" id="form-site" style="margin-top:10px">
+      <label>Nom<input type="text" name="nom" placeholder="Ex : Boutique Akpakpa" required></label>
+      <label>Type<select name="type"><option value="vente">Vente</option><option value="production">Production</option><option value="mixte">Mixte</option></select></label>
+      <button class="btn btn-primary" type="submit">Ajouter le site</button>
+    </form>
+  </div>
+  <div class="section card">
+    <h2>Fournisseurs</h2>
+    <table><tr><th>Nom</th><th>Contact</th></tr>${state.fournisseurs.map(f=>`<tr><td>${f.nom}</td><td class="muted">${f.contact||'—'}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Aucun fournisseur.</td></tr>'}</table>
+    <form class="inline" id="form-fournisseur" style="margin-top:10px">
+      <label>Nom<input type="text" name="nom" placeholder="Ex : Moulin du Littoral" required></label>
+      <label>Contact<input type="text" name="contact" placeholder="Téléphone / email"></label>
+      <button class="btn btn-primary" type="submit">Ajouter le fournisseur</button>
+    </form>
+  </div>`;
+}
+
+/* ============================== RENDU PRINCIPAL & LIAISONS ============================== */
+function render(){
+  try{ renderUnsafe(); }
+  catch(err){
+    console.error(err);
+    document.getElementById('view').innerHTML = `<div class="card"><h2 style="color:var(--danger)">Une erreur est survenue</h2><p class="muted">${(err&&err.message)||err}</p><p class="muted">Ouvrez la console du navigateur (F12 → Console) pour le détail complet, ou renvoyez-moi ce message.</p></div>`;
+  }
+}
+function renderUnsafe(){
+  renderNav();
+  renderConnBanner();
+  if(sb && !session){
+    document.getElementById('page-title').textContent = 'Connexion';
+    document.getElementById('page-subtitle').textContent = 'Accès sécurisé aux données FAABA';
+    document.getElementById('view').innerHTML = renderLogin();
+    bindLoginHandlers();
+    return;
+  }
+  document.getElementById('page-title').textContent = TITLES[currentTab][0];
+  document.getElementById('page-subtitle').textContent = TITLES[currentTab][1];
+  const view = document.getElementById('view');
+  const renderers = {dashboard:renderDashboard, stock:renderStock, achats:renderAchats, production:renderProduction,
+    ventes:renderVentes, journal:renderJournal, alertes:renderAlertes, analyse:renderAnalyse,
+    tresorerie:renderTresorerie, rapport:renderRapport, budget:renderBudget, parametres:renderParametres};
+  view.innerHTML = renderers[currentTab]();
+  bindHandlers();
+  if(currentTab==='dashboard') drawDashboardChart();
+}
+
+function drawDashboardChart(){
+  const canvas = document.getElementById('chart-stock');
+  if(!canvas) return;
+  if(typeof Chart === 'undefined'){
+    canvas.replaceWith(Object.assign(document.createElement('p'), {className:'muted', textContent:'Graphique indisponible (Chart.js non chargé).'}));
+    return;
+  }
+  if(charts.stock) charts.stock.destroy();
+  charts.stock = new Chart(canvas, {
+    type:'doughnut',
+    data:{ labels:['Matières premières','Produits finis'], datasets:[{ data:[dashboardChartData.mp, dashboardChartData.pf], backgroundColor:['#D79A3A','#2F7D4F'] }] },
+    options:{ plugins:{ legend:{ position:'bottom', labels:{ boxWidth:12, font:{size:12} } } } }
+  });
+}
+
+function bindHandlers(){
+  ['form-article-stock','form-article-achats','form-article-ventes','form-article-production'].forEach(bindArticleForm);
+
+  const ft = document.getElementById('form-transfert');
+  if(ft) ft.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(ft);
+    const articleId=f.get('articleId'), origineId=f.get('origineId'), destId=f.get('destId'), qty=parseFloat(f.get('quantite'));
+    if(origineId===destId || !qty) return;
+    const cur = getStock(origineId, articleId);
+    if(cur < qty){ alert("Stock insuffisant sur le site d'origine."); return; }
+    await setStock(origineId, articleId, cur-qty);
+    await setStock(destId, articleId, getStock(destId,articleId)+qty);
+    await addMouvement(articleId, origineId, 'sortie', 'Transfert', qty, 'Vers '+siteName(destId));
+    await addMouvement(articleId, destId, 'entree', 'Transfert', qty, 'Depuis '+siteName(origineId));
+    render();
+  };
+
+  const achatArticle = document.getElementById('achat-article');
+  if(achatArticle) achatArticle.onchange = ()=>{
+    const opt = achatArticle.selectedOptions[0];
+    document.getElementById('achat-prix').value = opt ? opt.dataset.prix : 0;
+  };
+  const fa = document.getElementById('form-achat');
+  if(fa) fa.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fa);
+    const row = {id:uid('ca'), fournisseur_id:f.get('fournisseurId'), article_id:f.get('articleId'), site_id:f.get('siteId'),
+      quantite:parseFloat(f.get('quantite')), prix_unitaire:parseFloat(f.get('prixUnitaire')), statut:'en_attente', created_at:nowISO()};
+    state.commandes_achat.unshift(row);
+    await dbInsert('commandes_achat', row);
+    render();
+  };
+  document.querySelectorAll('[data-receive]').forEach(btn=>btn.onclick=async ()=>{
+    const c = state.commandes_achat.find(x=>x.id===btn.dataset.receive);
+    c.statut='recu';
+    await dbUpdate('commandes_achat', c.id, {statut:'recu'});
+    await setStock(c.site_id, c.article_id, getStock(c.site_id,c.article_id)+c.quantite);
+    await addMouvement(c.article_id, c.site_id, 'entree', 'Achat', c.quantite, 'Réception commande');
+    render();
+  });
+
+  const fn = document.getElementById('form-nomenclature');
+  if(fn) fn.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fn);
+    const nomId = uid('nom');
+    const nomRow = {id:nomId, article_produit_id:f.get('articleProduitId'), nom:f.get('nom'), quantite_produite:parseFloat(f.get('quantiteProduite'))||1, created_at:nowISO()};
+    state.nomenclatures.push(nomRow); await dbInsert('nomenclatures', nomRow);
+    const ing1 = f.get('ing1'), qte1 = parseFloat(f.get('qte1'));
+    if(ing1 && qte1){ const l1={id:uid('nl'), nomenclature_id:nomId, article_id:ing1, quantite:qte1}; state.nomenclature_lignes.push(l1); await dbInsert('nomenclature_lignes', l1); }
+    const ing2 = f.get('ing2'), qte2 = parseFloat(f.get('qte2'));
+    if(ing2 && qte2){ const l2={id:uid('nl'), nomenclature_id:nomId, article_id:ing2, quantite:qte2}; state.nomenclature_lignes.push(l2); await dbInsert('nomenclature_lignes', l2); }
+    render();
+  };
+
+  const fp = document.getElementById('form-prod');
+  if(fp) fp.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fp);
+    const nomenclature = state.nomenclatures.find(n=>n.id===f.get('nomenclatureId'));
+    if(!nomenclature){ alert('Créez une recette avant de lancer une production.'); return; }
+    const siteId = f.get('siteId'), fois = parseInt(f.get('fois')), perte = parseFloat(f.get('perte'));
+    const coutMainOeuvre = parseFloat(f.get('coutMainOeuvre'))||0;
+    const lignes = state.nomenclature_lignes.filter(l=>l.nomenclature_id===nomenclature.id);
+    for(const l of lignes){
+      if(getStock(siteId, l.article_id) < l.quantite*fois){ alert('Stock insuffisant en '+articleName(l.article_id)+'.'); return; }
+    }
+    let coutIngredients = 0;
+    for(const l of lignes){
+      const need = l.quantite*fois;
+      coutIngredients += need * (articleObj(l.article_id)?.prix_unitaire || 0);
+      await setStock(siteId, l.article_id, getStock(siteId,l.article_id)-need);
+      await addMouvement(l.article_id, siteId, 'sortie', 'Production', need, nomenclature.nom);
+    }
+    const obtenu = Math.round(nomenclature.quantite_produite*fois*(1-perte/100));
+    const coutTotal = coutIngredients + coutMainOeuvre;
+    await setStock(siteId, nomenclature.article_produit_id, getStock(siteId,nomenclature.article_produit_id)+obtenu);
+    await addMouvement(nomenclature.article_produit_id, siteId, 'entree', 'Production', obtenu, nomenclature.nom);
+    const opRow = {id:uid('op'), nomenclature_id:nomenclature.id, site_id:siteId, quantite_obtenue:obtenu, perte, cout_revient:coutTotal, created_at:nowISO()};
+    state.ordres_production.unshift(opRow); await dbInsert('ordres_production', opRow);
+    render();
+  };
+
+  const venteArticle = document.getElementById('vente-article');
+  if(venteArticle) venteArticle.onchange = ()=>{
+    const opt = venteArticle.selectedOptions[0];
+    document.getElementById('vente-prix').value = opt ? opt.dataset.prix : 0;
+  };
+  const fv = document.getElementById('form-vente');
+  if(fv) fv.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fv);
+    const siteId=f.get('siteId'), articleId=f.get('articleId'), qty=parseFloat(f.get('quantite')), prix=parseFloat(f.get('prixUnitaire'));
+    if(getStock(siteId,articleId) < qty){ alert('Stock insuffisant sur ce site.'); return; }
+    await setStock(siteId, articleId, getStock(siteId,articleId)-qty);
+    await addMouvement(articleId, siteId, 'sortie', 'Vente', qty, '');
+    const row = {id:uid('cv'), site_id:siteId, article_id:articleId, quantite:qty, prix_unitaire:prix, created_at:nowISO()};
+    state.commandes_vente.unshift(row); await dbInsert('commandes_vente', row);
+    render();
+  };
+
+  const fajust = document.getElementById('form-ajustement');
+  if(fajust) fajust.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fajust);
+    const articleId=f.get('articleId'), siteId=f.get('siteId'), type=f.get('type'), qty=parseFloat(f.get('quantite')), motif=f.get('motif');
+    const cur = getStock(siteId, articleId);
+    if(type==='sortie' && cur<qty){ alert('Stock insuffisant.'); return; }
+    await setStock(siteId, articleId, type==='entree'? cur+qty : cur-qty);
+    await addMouvement(articleId, siteId, type, 'Ajustement', qty, motif||'');
+    render();
+  };
+
+  const fRub = document.getElementById('form-rubrique');
+  if(fRub) fRub.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fRub);
+    const id = uid('rub');
+    const rRow = {id, nom:f.get('nom'), type_mvt:f.get('typeMvt'), created_at:nowISO()};
+    state.rubriques.push(rRow); await dbInsert('rubriques', rRow);
+    for(let s=1;s<=13;s++){
+      const pRow = {id:uid('prev'), rubrique_id:id, semaine:s, montant_prevu:0, montant_realise:null};
+      state.previsions.push(pRow); await dbInsert('previsions', pRow);
+    }
+    render();
+  };
+  const btnVider = document.getElementById('btn-vider-rubriques');
+  if(btnVider) btnVider.onclick = async ()=>{
+    if(!confirm('Vider toutes les rubriques et le prévisionnel associé ?')) return;
+    for(const r of state.rubriques) await dbDelete('rubriques', r.id);
+    for(const p of state.previsions) await dbDelete('previsions', p.id);
+    state.rubriques=[]; state.previsions=[];
+    render();
+  };
+  document.querySelectorAll('input[data-rubrique]').forEach(inp=>{
+    inp.onchange = async ()=>{
+      const rubriqueId = inp.dataset.rubrique, semaine = parseInt(inp.dataset.semaine);
+      let p = state.previsions.find(x=>x.rubrique_id===rubriqueId && x.semaine===semaine);
+      const val = parseFloat(inp.value)||0;
+      if(!p){ p = {id:uid('prev'), rubrique_id:rubriqueId, semaine, montant_prevu:val, montant_realise:null}; state.previsions.push(p); await dbInsert('previsions', p); }
+      else { p.montant_prevu = val; p.montant_realise = null; await dbUpdate('previsions', p.id, {montant_prevu:val, montant_realise:null}); }
+      render();
+    };
+  });
+
+  const frap = document.getElementById('form-rapport-date');
+  if(frap) frap.onsubmit = e=>{ e.preventDefault(); window.__rapportDate = new FormData(frap).get('date'); render(); };
+  const btnPrint = document.getElementById('btn-print');
+  if(btnPrint) btnPrint.onclick = ()=>window.print();
+
+  const fSolde = document.getElementById('form-solde-initial');
+  if(fSolde) fSolde.onsubmit = async e=>{
+    e.preventDefault();
+    state.meta.solde_initial = parseFloat(new FormData(fSolde).get('soldeInitial'))||0;
+    await dbUpsertSingleton('meta', state.meta);
+    render();
+  };
+  const fBsic = document.getElementById('form-bsic');
+  if(fBsic) fBsic.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fBsic);
+    state.bsic.plafond = parseFloat(f.get('plafond'))||0;
+    state.bsic.taux_annuel = (parseFloat(f.get('taux'))||0)/100;
+    state.bsic.solde_utilise = parseFloat(f.get('soldeUtilise'))||0;
+    await dbUpsertSingleton('bsic', state.bsic);
+    render();
+  };
+  const fSite = document.getElementById('form-site');
+  if(fSite) fSite.onsubmit = async e=>{ e.preventDefault(); const f=new FormData(fSite); await addSite(f.get('nom'), f.get('type')); render(); };
+  const fFourn = document.getElementById('form-fournisseur');
+  if(fFourn) fFourn.onsubmit = async e=>{ e.preventDefault(); const f=new FormData(fFourn); await addFournisseur(f.get('nom'), f.get('contact')); render(); };
+
+  const fSb = document.getElementById('form-supabase');
+  if(fSb) fSb.onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(fSb);
+    const url=f.get('url').trim(), anonKey=f.get('anonKey').trim();
+    if(!url || !anonKey){ alert("Renseignez l'URL et la clé."); return; }
+    await saveConfig({url, anonKey});
+    const ok = await connectSupabase();
+    if(!ok) alert("Connexion impossible — vérifiez l'URL et la clé.");
+    render();
+  };
+  const btnDisc = document.getElementById('btn-disconnect');
+  if(btnDisc) btnDisc.onclick = async ()=>{
+    sb = null;
+    if(realtimeChannel){ /* no client to remove from once sb cleared */ realtimeChannel=null; }
+    await loadLocal();
+    render();
+  };
+}
+
+document.getElementById('btn-refresh').onclick = async ()=>{ await refreshAll(); render(); };
+document.getElementById('btn-export').onclick = ()=>{
+  let rows=[], filename='export.csv';
+  if(currentTab==='journal'||currentTab==='dashboard'){
+    rows = [['Date','Article','Site','Catégorie','Type','Quantité','Détail'], ...state.mouvements.map(m=>[new Date(m.created_at).toLocaleString('fr-FR'), articleName(m.article_id), siteName(m.site_id), m.categorie, m.type, m.quantite, m.source||''])];
+    filename='journal.csv';
+  } else if(currentTab==='ventes'){
+    rows = [['Date','Site','Article','Quantité','Montant'], ...state.commandes_vente.map(v=>[new Date(v.created_at).toLocaleString('fr-FR'), siteName(v.site_id), articleName(v.article_id), v.quantite, v.quantite*v.prix_unitaire])];
+    filename='ventes.csv';
+  } else if(currentTab==='achats'){
+    rows = [['Date','Fournisseur','Article','Site','Quantité','Montant','Statut'], ...state.commandes_achat.map(c=>[new Date(c.created_at).toLocaleString('fr-FR'), fournisseurName(c.fournisseur_id), articleName(c.article_id), siteName(c.site_id), c.quantite, c.quantite*c.prix_unitaire, c.statut])];
+    filename='achats.csv';
+  } else if(currentTab==='stock'){
+    rows = [['Article','Type', ...state.sites.map(s=>s.nom), 'Seuil min'], ...state.articles.map(a=>[a.nom, a.type, ...state.sites.map(s=>getStock(s.id,a.id)), a.seuil_min])];
+    filename='stock.csv';
+  } else {
+    rows = [['Article','Type','Prix unitaire'], ...state.articles.map(a=>[a.nom,a.type,a.prix_unitaire])];
+    filename='articles.csv';
+  }
+  const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\\n');
+  const blob = new Blob(['\\ufeff'+csv], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+};
+
+(async function init(){
+  try{
+    document.getElementById('view').innerHTML = '<p class="muted">Chargement…</p>';
+    const connected = await connectSupabase();
+    if(!connected) await loadLocal();
+    render();
+  }catch(err){
+    console.error(err);
+    document.getElementById('view').innerHTML = `<div class="card"><h2 style="color:var(--danger)">Échec du chargement</h2><p class="muted">${(err&&err.message)||err}</p><p class="muted">Cela arrive si les scripts externes (Supabase, Chart.js) sont bloqués par l'environnement d'aperçu — essayez d'ouvrir le fichier téléchargé directement dans votre navigateur.</p></div>`;
+  }
+})();
+</script>
+</body>
+</html>
