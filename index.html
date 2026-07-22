@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FAABA — Gestion intégrée</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1E3A2B">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FAABA">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <style>
@@ -1164,6 +1170,9 @@ document.getElementById('btn-export').onclick = ()=>{
 
 (async function init(){
   try{
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.register('sw.js').catch(err=>console.error('SW registration failed', err));
+    }
     document.getElementById('view').innerHTML = '<p class="muted">Chargement…</p>';
     const connected = await connectSupabase();
     if(!connected) await loadLocal();
