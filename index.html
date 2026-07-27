@@ -585,7 +585,7 @@ function renderProduction(){
     <h2>Lancer une production</h2>
     <form class="inline" id="form-prod">
       <label>Recette<select name="nomenclatureId">${state.nomenclatures.map(n=>`<option value="${n.id}">${n.nom}</option>`).join('') || '<option value="">Aucune recette</option>'}</select></label>
-      <label>Site<select name="siteId">${state.sites.filter(s=>s.type!=='vente').map(s=>`<option value="${s.id}">${s.nom}</option>`).join('')}</select></label>
+      <label>Site<select name="siteId">${state.sites.map(s=>`<option value="${s.id}">${s.nom}</option>`).join('') || '<option value="">Aucun site — créez-en un dans Paramètres</option>'}</select></label>
       <label>Nb de fournées<input type="number" name="fois" min="1" value="1"></label>
       <label>Perte estimée %<input type="number" name="perte" min="0" max="50" value="5"></label>
       <label>Coût main d'œuvre (optionnel)<input type="number" name="coutMainOeuvre" min="0" value="0"></label>
@@ -1025,7 +1025,7 @@ function openEditProd(id){
       <h2>Modifier l'ordre de production <button class="modal-close" id="modal-x">×</button></h2>
       <form id="form-edit-prod">
         <p class="muted">Recette : <strong>${nom?nom.nom:'—'}</strong> (non modifiable — annulez cet ordre et relancez-en un nouveau si la recette utilisée était erronée).</p>
-        <label>Site<select name="siteId">${state.sites.filter(s=>s.type!=='vente').map(s=>`<option value="${s.id}" ${s.id===o.site_id?'selected':''}>${s.nom}</option>`).join('')}</select></label>
+        <label>Site<select name="siteId">${state.sites.map(s=>`<option value="${s.id}" ${s.id===o.site_id?'selected':''}>${s.nom}</option>`).join('')}</select></label>
         <label>Quantité obtenue<input type="number" name="quantiteObtenue" min="0" step="1" value="${o.quantite_obtenue}"></label>
         <label>Perte (%)<input type="number" name="perte" min="0" max="90" step="0.1" value="${o.perte}"></label>
         <label>Coût de revient total<input type="number" name="coutRevient" min="0" step="1" value="${o.cout_revient||0}"></label>
@@ -1200,6 +1200,7 @@ function bindHandlers(){
     const nomenclature = state.nomenclatures.find(n=>n.id===f.get('nomenclatureId'));
     if(!nomenclature){ alert('Créez une recette avant de lancer une production.'); return; }
     const siteId = f.get('siteId'), fois = parseInt(f.get('fois')), perte = parseFloat(f.get('perte'));
+    if(!siteId){ alert("Aucun site sélectionné. Créez d'abord un site dans l'onglet Paramètres."); return; }
     const coutMainOeuvre = parseFloat(f.get('coutMainOeuvre'))||0;
     const lignes = state.nomenclature_lignes.filter(l=>l.nomenclature_id===nomenclature.id);
     for(const l of lignes){
