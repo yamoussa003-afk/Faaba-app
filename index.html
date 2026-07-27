@@ -83,6 +83,15 @@ canvas{max-height:220px}
   body{background:#fff}
   .card{box-shadow:none;border:1px solid #ccc}
 }
+.modal-overlay{position:fixed;inset:0;background:rgba(30,20,5,.5);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}
+.modal-panel{background:var(--surface);border-radius:var(--radius);padding:20px;max-width:520px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 10px 34px rgba(0,0,0,.3)}
+.modal-panel h2{margin-top:0;display:flex;justify-content:space-between;align-items:center}
+.modal-close{cursor:pointer;background:none;border:none;font-size:20px;color:var(--text-2);line-height:1;padding:0 4px}
+.modal-panel form{display:flex;flex-direction:column;gap:10px}
+.modal-panel label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--text-2)}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.btn-sm{font-size:11px;padding:4px 8px}
+.btn-danger-outline{background:var(--danger-bg);color:var(--danger);border-color:var(--danger)}
 </style>
 </head>
 <body>
@@ -106,6 +115,7 @@ canvas{max-height:220px}
     <div id="view"></div>
   </main>
 </div>
+<div id="modal-root"></div>
 
 <script>
 /* ============================== ÉTAT & UTILITAIRES ============================== */
@@ -262,6 +272,12 @@ async function addMouvement(articleId, siteId, type, categorie, quantite, source
   const row = {id:uid('mv'), article_id:articleId, site_id:siteId, type, categorie, quantite, source:source||'', created_at:nowISO()};
   state.mouvements.unshift(row);
   await dbInsert('mouvements', row);
+}
+// Applique un delta de stock (positif = entrée, négatif = sortie) et journalise l'opération pour garder une trace d'audit complète.
+async function stockDelta(articleId, siteId, delta, categorie, label){
+  if(!delta) return;
+  await setStock(siteId, articleId, getStock(siteId, articleId) + delta);
+  await addMouvement(articleId, siteId, delta>0?'entree':'sortie', categorie, Math.abs(delta), label);
 }
 async function addArticleFn(data){
   const id = uid('art');
@@ -549,14 +565,15 @@ function renderAchats(){
   </div>
   <div class="section card">
     <h2>Commandes (historique complet)</h2>
-    <div class="table-wrap"><table><tr><th>Date</th><th>Fournisseur</th><th>Article</th><th>Site</th><th>Quantité</th><th>Montant</th><th>Statut</th><th></th></tr>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Fournisseur</th><th>Article</th><th>Site</th><th>Quantité</th><th>Montant</th><th>Statut</th><th></th><th></th></tr>
     ${list.map(c=>`<tr>
       <td class="muted">${new Date(c.created_at).toLocaleString('fr-FR')}</td>
       <td>${fournisseurName(c.fournisseur_id)}</td><td>${articleName(c.article_id)}</td><td>${siteName(c.site_id)}</td>
       <td>${c.quantite}</td><td>${fmt(c.quantite*c.prix_unitaire)}</td>
       <td><span class="pill ${c.statut==='recu'?'pill-ok':'pill-warn'}">${c.statut==='recu'?'reçu':'en attente'}</span></td>
       <td>${c.statut==='en_attente'?`<button class="btn" data-receive="${c.id}">Réceptionner</button>`:''}</td>
-    </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune commande.</td></tr>'}
+      <td><button class="btn btn-sm" data-edit-achat="${c.id}">Modifier</button></td>
+    </tr>`).join('') || '<tr><td colspan="9" class="muted">Aucune commande.</td></tr>'}
     </table></div>
   </div>`;
 }
@@ -615,8 +632,8 @@ function renderProduction(){
   </div>
   <div class="section card">
     <h2>Historique de production (complet)</h2>
-    <div class="table-wrap"><table><tr><th>Date</th><th>Recette</th><th>Site</th><th>Obtenu</th><th>Perte</th><th>Coût total</th><th>Coût / unité</th></tr>
-    ${list.map(o=>`<tr><td class="muted">${new Date(o.created_at).toLocaleString('fr-FR')}</td><td>${state.nomenclatures.find(n=>n.id===o.nomenclature_id)?.nom||'—'}</td><td>${siteName(o.site_id)}</td><td>${o.quantite_obtenue}</td><td>${o.perte}%</td><td>${fmt(o.cout_revient||0)}</td><td class="muted">${fmt(o.quantite_obtenue>0?(o.cout_revient||0)/o.quantite_obtenue:0)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun ordre.</td></tr>'}
+    <div class="table-wrap"><table><tr><th>Date</th><th>Recette</th><th>Site</th><th>Obtenu</th><th>Perte</th><th>Coût total</th><th>Coût / unité</th><th></th></tr>
+    ${list.map(o=>`<tr><td class="muted">${new Date(o.created_at).toLocaleString('fr-FR')}</td><td>${state.nomenclatures.find(n=>n.id===o.nomenclature_id)?.nom||'—'}</td><td>${siteName(o.site_id)}</td><td>${o.quantite_obtenue}</td><td>${o.perte}%</td><td>${fmt(o.cout_revient||0)}</td><td class="muted">${fmt(o.quantite_obtenue>0?(o.cout_revient||0)/o.quantite_obtenue:0)}</td><td><button class="btn btn-sm" data-edit-prod="${o.id}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Aucun ordre.</td></tr>'}
     </table></div>
   </div>`;
 }
@@ -641,8 +658,8 @@ function renderVentes(){
   </div>
   <div class="section card">
     <h2>Ventes (historique complet)</h2>
-    <div class="table-wrap"><table><tr><th>Date</th><th>Site</th><th>Article</th><th>Quantité</th><th>Montant</th></tr>
-    ${list.map(v=>`<tr><td class="muted">${new Date(v.created_at).toLocaleString('fr-FR')}</td><td>${siteName(v.site_id)}</td><td>${articleName(v.article_id)}</td><td>${v.quantite}</td><td>${fmt(v.quantite*v.prix_unitaire)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune vente.</td></tr>'}
+    <div class="table-wrap"><table><tr><th>Date</th><th>Site</th><th>Article</th><th>Quantité</th><th>Montant</th><th></th></tr>
+    ${list.map(v=>`<tr><td class="muted">${new Date(v.created_at).toLocaleString('fr-FR')}</td><td>${siteName(v.site_id)}</td><td>${articleName(v.article_id)}</td><td>${v.quantite}</td><td>${fmt(v.quantite*v.prix_unitaire)}</td><td><button class="btn btn-sm" data-edit-vente="${v.id}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucune vente.</td></tr>'}
     </table></div>
   </div>`;
 }
@@ -663,14 +680,15 @@ function renderJournal(){
   </div>
   <div class="section card">
     <h2>Journal des mouvements (historique complet, sans limite)</h2>
-    <div class="table-wrap"><table><tr><th>Date</th><th>Article</th><th>Site</th><th>Catégorie</th><th>Type</th><th>Quantité</th><th>Détail</th></tr>
+    <div class="table-wrap"><table><tr><th>Date</th><th>Article</th><th>Site</th><th>Catégorie</th><th>Type</th><th>Quantité</th><th>Détail</th><th></th></tr>
     ${list.map(m=>`<tr>
       <td class="muted">${new Date(m.created_at).toLocaleString('fr-FR')}</td>
       <td>${articleName(m.article_id)}</td><td>${siteName(m.site_id)}</td>
       <td><span class="pill pill-muted">${m.categorie}</span></td>
       <td><span class="pill ${m.type==='entree'?'pill-ok':'pill-danger'}">${m.type}</span></td>
       <td>${m.quantite}</td><td class="muted">${m.source||''}</td>
-    </tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun mouvement.</td></tr>'}
+      <td><button class="btn btn-sm" data-edit-mvt="${m.id}">Modifier</button></td>
+    </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucun mouvement.</td></tr>'}
     </table></div>
   </div>`;
 }
@@ -927,8 +945,176 @@ function drawDashboardChart(){
   });
 }
 
+/* ============================== MODIFICATION DES OPÉRATIONS ENREGISTRÉES ============================== */
+function closeModal(){ document.getElementById('modal-root').innerHTML = ''; }
+
+function openEditAchat(id){
+  const c = state.commandes_achat.find(x=>x.id===id); if(!c) return;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier la commande <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-achat">
+        <label>Fournisseur<select name="fournisseurId">${state.fournisseurs.map(f=>`<option value="${f.id}" ${f.id===c.fournisseur_id?'selected':''}>${f.nom}</option>`).join('')}</select></label>
+        <label>Article<select name="articleId">${state.articles.filter(a=>a.type==='MP').map(a=>`<option value="${a.id}" ${a.id===c.article_id?'selected':''}>${a.nom}</option>`).join('')}</select></label>
+        <label>Site de destination<select name="siteId">${state.sites.map(s=>`<option value="${s.id}" ${s.id===c.site_id?'selected':''}>${s.nom}</option>`).join('')}</select></label>
+        <label>Quantité<input type="number" name="quantite" min="0" step="0.01" value="${c.quantite}"></label>
+        <label>Prix unitaire<input type="number" name="prixUnitaire" min="0" step="0.01" value="${c.prix_unitaire}"></label>
+        <label>Statut<select name="statut"><option value="en_attente" ${c.statut==='en_attente'?'selected':''}>En attente</option><option value="recu" ${c.statut==='recu'?'selected':''}>Reçu</option></select></label>
+        <p class="muted">Si le statut est "Reçu", le stock est corrigé automatiquement (l'ancien impact est annulé puis le nouveau appliqué), avec journalisation dans le Journal.</p>
+        <div class="modal-actions"><button type="button" class="btn" id="modal-cancel">Annuler</button><button type="submit" class="btn btn-primary">Enregistrer</button></div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-achat').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const wasRecu = c.statut === 'recu';
+    const oldArt=c.article_id, oldSite=c.site_id, oldQty=c.quantite;
+    const newArt=f.get('articleId'), newSite=f.get('siteId'), newQty=parseFloat(f.get('quantite'))||0, newPrix=parseFloat(f.get('prixUnitaire'))||0, newStatut=f.get('statut');
+    if(wasRecu) await stockDelta(oldArt, oldSite, -oldQty, 'Correction', 'Annulation ancien achat (modification)');
+    if(newStatut==='recu') await stockDelta(newArt, newSite, +newQty, 'Correction', 'Achat corrigé');
+    Object.assign(c, {fournisseur_id:f.get('fournisseurId'), article_id:newArt, site_id:newSite, quantite:newQty, prix_unitaire:newPrix, statut:newStatut});
+    await dbUpdate('commandes_achat', id, {fournisseur_id:c.fournisseur_id, article_id:newArt, site_id:newSite, quantite:newQty, prix_unitaire:newPrix, statut:newStatut});
+    closeModal(); render();
+  };
+}
+
+function openEditVente(id){
+  const v = state.commandes_vente.find(x=>x.id===id); if(!v) return;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier la vente <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-vente">
+        <label>Site<select name="siteId">${state.sites.filter(s=>s.type!=='production').map(s=>`<option value="${s.id}" ${s.id===v.site_id?'selected':''}>${s.nom}</option>`).join('')}</select></label>
+        <label>Article<select name="articleId">${state.articles.filter(a=>a.type==='PF').map(a=>`<option value="${a.id}" ${a.id===v.article_id?'selected':''}>${a.nom}</option>`).join('')}</select></label>
+        <label>Quantité<input type="number" name="quantite" min="0" step="0.01" value="${v.quantite}"></label>
+        <label>Prix unitaire<input type="number" name="prixUnitaire" min="0" step="0.01" value="${v.prix_unitaire}"></label>
+        <p class="muted">Le stock est corrigé automatiquement (ancienne vente annulée, nouvelle vente appliquée), avec journalisation.</p>
+        <div class="modal-actions"><button type="button" class="btn" id="modal-cancel">Annuler</button><button type="submit" class="btn btn-primary">Enregistrer</button></div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-vente').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const oldArt=v.article_id, oldSite=v.site_id, oldQty=v.quantite;
+    const newArt=f.get('articleId'), newSite=f.get('siteId'), newQty=parseFloat(f.get('quantite'))||0, newPrix=parseFloat(f.get('prixUnitaire'))||0;
+    await stockDelta(oldArt, oldSite, +oldQty, 'Correction', 'Annulation ancienne vente (modification)');
+    if(getStock(newSite, newArt) < newQty){
+      alert('Stock insuffisant pour appliquer cette modification (disponible : '+getStock(newSite,newArt)+').');
+      await stockDelta(oldArt, oldSite, -oldQty, 'Correction', "Annulation de la modification (échec)");
+      return;
+    }
+    await stockDelta(newArt, newSite, -newQty, 'Correction', 'Vente corrigée');
+    Object.assign(v, {site_id:newSite, article_id:newArt, quantite:newQty, prix_unitaire:newPrix});
+    await dbUpdate('commandes_vente', id, {site_id:newSite, article_id:newArt, quantite:newQty, prix_unitaire:newPrix});
+    closeModal(); render();
+  };
+}
+
+function openEditProd(id){
+  const o = state.ordres_production.find(x=>x.id===id); if(!o) return;
+  const nom = state.nomenclatures.find(n=>n.id===o.nomenclature_id);
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier l'ordre de production <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-prod">
+        <p class="muted">Recette : <strong>${nom?nom.nom:'—'}</strong> (non modifiable — annulez cet ordre et relancez-en un nouveau si la recette utilisée était erronée).</p>
+        <label>Site<select name="siteId">${state.sites.filter(s=>s.type!=='vente').map(s=>`<option value="${s.id}" ${s.id===o.site_id?'selected':''}>${s.nom}</option>`).join('')}</select></label>
+        <label>Quantité obtenue<input type="number" name="quantiteObtenue" min="0" step="1" value="${o.quantite_obtenue}"></label>
+        <label>Perte (%)<input type="number" name="perte" min="0" max="90" step="0.1" value="${o.perte}"></label>
+        <label>Coût de revient total<input type="number" name="coutRevient" min="0" step="1" value="${o.cout_revient||0}"></label>
+        <p class="muted">Seul le stock du <strong>produit fini obtenu</strong> est recalculé automatiquement selon la différence. La consommation des ingrédients n'est pas retouchée ici — utilisez "Ajustement manuel de stock" (onglet Journal) si un ingrédient doit être corrigé.</p>
+        <div class="modal-actions"><button type="button" class="btn" id="modal-cancel">Annuler</button><button type="submit" class="btn btn-primary">Enregistrer</button></div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-prod').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const newSite=f.get('siteId'), newObtenu=parseFloat(f.get('quantiteObtenue'))||0, newPerte=parseFloat(f.get('perte'))||0, newCout=parseFloat(f.get('coutRevient'))||0;
+    if(!nom){ alert('Recette introuvable, correction du stock impossible automatiquement.'); closeModal(); return; }
+    const oldSite=o.site_id, oldObtenu=o.quantite_obtenue, artProduit=nom.article_produit_id;
+    // Annule l'ancien ajout de stock du produit fini, puis applique le nouveau (gère aussi un changement de site).
+    await stockDelta(artProduit, oldSite, -oldObtenu, 'Correction', 'Annulation ancienne production (modification)');
+    await stockDelta(artProduit, newSite, +newObtenu, 'Correction', 'Production corrigée');
+    Object.assign(o, {site_id:newSite, quantite_obtenue:newObtenu, perte:newPerte, cout_revient:newCout});
+    await dbUpdate('ordres_production', id, {site_id:newSite, quantite_obtenue:newObtenu, perte:newPerte, cout_revient:newCout});
+    closeModal(); render();
+  };
+}
+
+function openEditMvt(id){
+  const m = state.mouvements.find(x=>x.id===id); if(!m) return;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier le mouvement <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-mvt">
+        <label>Article<select name="articleId">${state.articles.map(a=>`<option value="${a.id}" ${a.id===m.article_id?'selected':''}>${a.nom}</option>`).join('')}</select></label>
+        <label>Site<select name="siteId">${state.sites.map(s=>`<option value="${s.id}" ${s.id===m.site_id?'selected':''}>${s.nom}</option>`).join('')}</select></label>
+        <label>Sens<select name="type"><option value="entree" ${m.type==='entree'?'selected':''}>Entrée</option><option value="sortie" ${m.type==='sortie'?'selected':''}>Sortie</option></select></label>
+        <label>Quantité<input type="number" name="quantite" min="0" step="0.01" value="${m.quantite}"></label>
+        <label>Détail / motif<input type="text" name="source" value="${(m.source||'').replace(/"/g,'&quot;')}"></label>
+        <p class="muted">Le stock est recalculé automatiquement : l'ancien effet de ce mouvement est annulé, puis le nouveau est appliqué.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-outline" id="modal-delete">Supprimer ce mouvement</button>
+          <button type="button" class="btn" id="modal-cancel">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-mvt').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const oldEffect = m.type==='entree' ? m.quantite : -m.quantite;
+    const newArt=f.get('articleId'), newSite=f.get('siteId'), newType=f.get('type'), newQty=parseFloat(f.get('quantite'))||0, newSource=f.get('source')||'';
+    const newEffect = newType==='entree' ? newQty : -newQty;
+    // Retire l'ancien effet du site/article d'origine
+    await setStock(m.site_id, m.article_id, getStock(m.site_id, m.article_id) - oldEffect);
+    const projected = getStock(newSite, newArt) + newEffect;
+    if(projected < 0){
+      alert('Cette modification ferait passer le stock sous zéro. Ajustez la quantité.');
+      await setStock(m.site_id, m.article_id, getStock(m.site_id, m.article_id) + oldEffect);
+      return;
+    }
+    await setStock(newSite, newArt, projected);
+    Object.assign(m, {article_id:newArt, site_id:newSite, type:newType, quantite:newQty, source:newSource});
+    await dbUpdate('mouvements', id, {article_id:newArt, site_id:newSite, type:newType, quantite:newQty, source:newSource});
+    closeModal(); render();
+  };
+  document.getElementById('modal-delete').onclick = async ()=>{
+    if(!confirm('Supprimer définitivement ce mouvement ? Le stock sera corrigé en conséquence.')) return;
+    await setStock(m.site_id, m.article_id, getStock(m.site_id, m.article_id) - oldEffectOf(m));
+    state.mouvements = state.mouvements.filter(x=>x.id!==id);
+    await dbDelete('mouvements', id);
+    closeModal(); render();
+  };
+}
+function oldEffectOf(m){ return m.type==='entree' ? m.quantite : -m.quantite; }
+
+function bindModalClose(){
+  const ov = document.getElementById('modal-overlay');
+  ov.onclick = (e)=>{ if(e.target===ov) closeModal(); };
+  document.getElementById('modal-x').onclick = closeModal;
+  document.getElementById('modal-cancel').onclick = closeModal;
+}
+
 function bindHandlers(){
   ['form-article-stock','form-article-achats','form-article-ventes','form-article-production'].forEach(bindArticleForm);
+
+  document.querySelectorAll('[data-edit-achat]').forEach(btn=>btn.onclick=()=>openEditAchat(btn.dataset.editAchat));
+  document.querySelectorAll('[data-edit-vente]').forEach(btn=>btn.onclick=()=>openEditVente(btn.dataset.editVente));
+  document.querySelectorAll('[data-edit-prod]').forEach(btn=>btn.onclick=()=>openEditProd(btn.dataset.editProd));
+  document.querySelectorAll('[data-edit-mvt]').forEach(btn=>btn.onclick=()=>openEditMvt(btn.dataset.editMvt));
 
   const fSearch = document.getElementById('form-stock-search');
   if(fSearch) fSearch.onsubmit = e=>{ e.preventDefault(); window.__stockFilter = new FormData(fSearch).get('q'); render(); };
@@ -1017,7 +1203,16 @@ function bindHandlers(){
     const coutMainOeuvre = parseFloat(f.get('coutMainOeuvre'))||0;
     const lignes = state.nomenclature_lignes.filter(l=>l.nomenclature_id===nomenclature.id);
     for(const l of lignes){
-      if(getStock(siteId, l.article_id) < l.quantite*fois){ alert('Stock insuffisant en '+articleName(l.article_id)+'.'); return; }
+      const dispo = getStock(siteId, l.article_id);
+      const besoin = l.quantite*fois;
+      if(dispo < besoin){
+        const art = articleObj(l.article_id);
+        alert('Stock insuffisant en '+articleName(l.article_id)+' sur le site "'+siteName(siteId)+'".\n\n'
+          +'Besoin : '+besoin+' '+(art?.unite||'')+'\n'
+          +'Disponible : '+dispo+' '+(art?.unite||'')+'\n\n'
+          +"Vérifiez que l'achat a bien été réceptionné sur CE site, et que l'article acheté est exactement le même que celui utilisé dans la recette (pas un article en double portant un nom similaire).");
+        return;
+      }
     }
     let coutIngredients = 0;
     for(const l of lignes){
