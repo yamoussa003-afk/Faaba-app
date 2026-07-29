@@ -184,6 +184,10 @@ async function loadLocal(){
   }
 }
 
+async function dbClearTable(table){
+  if(sb){ const {error} = await sb.from(table).delete().neq('id','__never__'); if(error) console.error(table, error); }
+  else { await saveLocal(); }
+}
 async function dbInsert(table, row){
   if(sb){ const {error} = await sb.from(table).insert(row); if(error) console.error(table, error); }
   else { await saveLocal(); }
@@ -853,6 +857,45 @@ function renderBudget(){
   </div>`;
 }
 
+/* ============================== NETTOYAGE DES DONNÉES ============================== */
+function normName(s){ return (s||'').trim().toLowerCase().replace(/\s+/g,' '); }
+function findDuplicateArticleGroups(){
+  const groups = {};
+  state.articles.forEach(a=>{
+    const key = normName(a.nom);
+    (groups[key] = groups[key]||[]).push(a);
+  });
+  return Object.values(groups).filter(g=>g.length>1);
+}
+
+async function mergeArticleGroup(keepId, mergeIds){
+  for(const mergeId of mergeIds){
+    if(mergeId===keepId) continue;
+    // Réaffecte toutes les références vers l'article conservé
+    for(const l of state.nomenclature_lignes.filter(x=>x.article_id===mergeId)){ l.article_id=keepId; await dbUpdate('nomenclature_lignes', l.id, {article_id:keepId}); }
+    for(const n of state.nomenclatures.filter(x=>x.article_produit_id===mergeId)){ n.article_produit_id=keepId; await dbUpdate('nomenclatures', n.id, {article_produit_id:keepId}); }
+    for(const c of state.commandes_achat.filter(x=>x.article_id===mergeId)){ c.article_id=keepId; await dbUpdate('commandes_achat', c.id, {article_id:keepId}); }
+    for(const v of state.commandes_vente.filter(x=>x.article_id===mergeId)){ v.article_id=keepId; await dbUpdate('commandes_vente', v.id, {article_id:keepId}); }
+    for(const m of state.mouvements.filter(x=>x.article_id===mergeId)){ m.article_id=keepId; await dbUpdate('mouvements', m.id, {article_id:keepId}); }
+    // Fusionne les stocks (additionne les quantités par site)
+    for(const s of state.stock.filter(x=>x.article_id===mergeId)){
+      await setStock(s.site_id, keepId, getStock(s.site_id, keepId) + s.quantite);
+      state.stock = state.stock.filter(x=>x.id!==s.id);
+      await dbDelete('stock', s.id);
+    }
+    state.articles = state.articles.filter(x=>x.id!==mergeId);
+    await dbDelete('articles', mergeId);
+  }
+}
+
+async function resetAllOperations(){
+  for(const t of ['mouvements','commandes_achat','commandes_vente','ordres_production','stock']){
+    await dbClearTable(t);
+    state[t] = [];
+  }
+  render();
+}
+
 function renderParametres(){
   return `
   <div class="section card">
@@ -898,6 +941,27 @@ function renderParametres(){
       <label>Contact<input type="text" name="contact" placeholder="Téléphone / email"></label>
       <button class="btn btn-primary" type="submit">Ajouter le fournisseur</button>
     </form>
+  </div>
+  <div class="section card">
+    <h2>Articles en double</h2>
+    ${(()=>{
+      const groups = findDuplicateArticleGroups();
+      if(!groups.length) return '<p class="muted">Aucun doublon détecté (comparaison par nom, insensible à la casse).</p>';
+      return groups.map((g,gi)=>`
+        <div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
+          <p style="margin:0 0 8px"><strong>${g[0].nom}</strong> — ${g.length} entrées. Choisissez celle à conserver :</p>
+          ${g.map(a=>`<label style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+            <input type="radio" name="dup-keep-${gi}" value="${a.id}" ${a===g[0]?'checked':''}>
+            <span>${a.type} · ${a.unite||'—'} · ${fmt(a.prix_unitaire||0)}/u ${a.code_barre?('· '+a.code_barre):''}</span>
+          </label>`).join('')}
+          <button class="btn btn-primary btn-sm" data-merge-group="${gi}" data-merge-ids="${g.map(a=>a.id).join(',')}" style="margin-top:6px">Fusionner ce groupe</button>
+        </div>`).join('');
+    })()}
+  </div>
+  <div class="section card" style="border:1px solid var(--danger)">
+    <h2 style="color:var(--danger)">Zone dangereuse</h2>
+    <p class="muted">Supprime définitivement tous les achats, ventes, ordres de production et mouvements de stock (le stock repart à zéro). Les articles, sites, fournisseurs et recettes sont conservés. Action irréversible.</p>
+    <button class="btn btn-danger-outline" id="btn-reset-ops">Vider toutes les opérations enregistrées</button>
   </div>`;
 }
 
@@ -1115,6 +1179,24 @@ function bindHandlers(){
   document.querySelectorAll('[data-edit-vente]').forEach(btn=>btn.onclick=()=>openEditVente(btn.dataset.editVente));
   document.querySelectorAll('[data-edit-prod]').forEach(btn=>btn.onclick=()=>openEditProd(btn.dataset.editProd));
   document.querySelectorAll('[data-edit-mvt]').forEach(btn=>btn.onclick=()=>openEditMvt(btn.dataset.editMvt));
+
+  document.querySelectorAll('[data-merge-group]').forEach(btn=>btn.onclick=async ()=>{
+    const gi = btn.dataset.mergeGroup;
+    const ids = btn.dataset.mergeIds.split(',');
+    const keepInput = document.querySelector(`input[name="dup-keep-${gi}"]:checked`);
+    const keepId = keepInput ? keepInput.value : ids[0];
+    if(!confirm('Fusionner ces '+ids.length+' articles en un seul ? Tous les achats, ventes, recettes, mouvements et stocks liés seront réunis sur l\'article conservé. Action irréversible.')) return;
+    btn.disabled = true; btn.textContent = 'Fusion en cours…';
+    await mergeArticleGroup(keepId, ids);
+    render();
+  });
+  const btnReset = document.getElementById('btn-reset-ops');
+  if(btnReset) btnReset.onclick = async ()=>{
+    const saisie = prompt('Pour confirmer la suppression DÉFINITIVE de toutes les opérations (achats, ventes, production, mouvements) et la remise à zéro du stock, tapez EXACTEMENT : SUPPRIMER');
+    if(saisie !== 'SUPPRIMER'){ if(saisie!==null) alert('Annulé — le texte ne correspond pas.'); return; }
+    btnReset.disabled = true; btnReset.textContent = 'Suppression en cours…';
+    await resetAllOperations();
+  };
 
   const fSearch = document.getElementById('form-stock-search');
   if(fSearch) fSearch.onsubmit = e=>{ e.preventDefault(); window.__stockFilter = new FormData(fSearch).get('q'); render(); };
