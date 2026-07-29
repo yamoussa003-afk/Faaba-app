@@ -516,13 +516,14 @@ function renderStock(){
       <button class="btn" type="submit">Filtrer</button>
     </form>
     <div class="table-wrap"><table>
-      <tr><th>Article</th><th>Type</th><th>Code-barres</th>${state.sites.map(s=>`<th>${s.nom}</th>`).join('')}<th>Seuil min</th><th>Prix unitaire</th><th></th></tr>
+      <tr><th>Article</th><th>Type</th><th>Code-barres</th>${state.sites.map(s=>`<th>${s.nom}</th>`).join('')}<th>Seuil min</th><th>Prix unitaire</th><th></th><th></th></tr>
       ${articlesFiltres.map(a=>`<tr>
         <td>${a.nom}</td><td><span class="pill pill-accent">${a.type}</span></td><td class="muted">${a.code_barre||'—'}</td>
         ${state.sites.map(s=>{ const q=getStock(s.id,a.id); const low=q<a.seuil_min; return `<td style="${low?'color:var(--danger);font-weight:600':''}">${q} ${a.unite}</td>`; }).join('')}
         <td class="muted">${a.seuil_min}</td><td class="muted">${fmt(a.prix_unitaire)}</td>
         <td><button class="btn" data-hist="${a.id}" style="font-size:11px;padding:4px 8px">Historique</button></td>
-      </tr>`).join('') || `<tr><td colspan="${4+state.sites.length+2}" class="muted">Aucun article trouvé.</td></tr>`}
+        <td><button class="btn btn-sm" data-edit-article="${a.id}">Modifier</button></td>
+      </tr>`).join('') || `<tr><td colspan="${5+state.sites.length+2}" class="muted">Aucun article trouvé.</td></tr>`}
     </table></div>
   </div>
   ${histArticleId ? `
@@ -926,7 +927,7 @@ function renderParametres(){
   </div>
   <div class="section card">
     <h2>Sites</h2>
-    <table><tr><th>Nom</th><th>Type</th></tr>${state.sites.map(s=>`<tr><td>${s.nom}</td><td><span class="pill pill-muted">${s.type}</span></td></tr>`).join('') || '<tr><td colspan="2" class="muted">Aucun site.</td></tr>'}</table>
+    <table><tr><th>Nom</th><th>Type</th><th></th></tr>${state.sites.map(s=>`<tr><td>${s.nom}</td><td><span class="pill pill-muted">${s.type}</span></td><td><button class="btn btn-sm" data-edit-site="${s.id}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucun site.</td></tr>'}</table>
     <form class="inline" id="form-site" style="margin-top:10px">
       <label>Nom<input type="text" name="nom" placeholder="Ex : Boutique Akpakpa" required></label>
       <label>Type<select name="type"><option value="vente">Vente</option><option value="production">Production</option><option value="mixte">Mixte</option></select></label>
@@ -935,7 +936,7 @@ function renderParametres(){
   </div>
   <div class="section card">
     <h2>Fournisseurs</h2>
-    <table><tr><th>Nom</th><th>Contact</th></tr>${state.fournisseurs.map(f=>`<tr><td>${f.nom}</td><td class="muted">${f.contact||'—'}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Aucun fournisseur.</td></tr>'}</table>
+    <table><tr><th>Nom</th><th>Contact</th><th></th></tr>${state.fournisseurs.map(f=>`<tr><td>${f.nom}</td><td class="muted">${f.contact||'—'}</td><td><button class="btn btn-sm" data-edit-fournisseur="${f.id}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucun fournisseur.</td></tr>'}</table>
     <form class="inline" id="form-fournisseur" style="margin-top:10px">
       <label>Nom<input type="text" name="nom" placeholder="Ex : Moulin du Littoral" required></label>
       <label>Contact<input type="text" name="contact" placeholder="Téléphone / email"></label>
@@ -1165,6 +1166,136 @@ function openEditMvt(id){
 }
 function oldEffectOf(m){ return m.type==='entree' ? m.quantite : -m.quantite; }
 
+function openEditArticle(id){
+  const a = state.articles.find(x=>x.id===id); if(!a) return;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier l'article <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-article">
+        <label>Nom<input type="text" name="nom" value="${(a.nom||'').replace(/"/g,'&quot;')}" required></label>
+        <label>Type<select name="type"><option value="MP" ${a.type==='MP'?'selected':''}>Matière première</option><option value="PF" ${a.type==='PF'?'selected':''}>Produit fini</option></select></label>
+        <label>Unité<input type="text" name="unite" value="${a.unite||''}"></label>
+        <label>Prix unitaire<input type="number" name="prixUnitaire" min="0" step="0.01" value="${a.prix_unitaire||0}"></label>
+        <label>Seuil minimum<input type="number" name="seuilMin" min="0" step="0.01" value="${a.seuil_min||0}"></label>
+        <label>Code-barres<input type="text" name="codeBarre" value="${a.code_barre||''}"></label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-outline" id="modal-delete">Supprimer cet article</button>
+          <button type="button" class="btn" id="modal-cancel">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-article').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    Object.assign(a, {nom:f.get('nom'), type:f.get('type'), unite:f.get('unite'), prix_unitaire:parseFloat(f.get('prixUnitaire'))||0, seuil_min:parseFloat(f.get('seuilMin'))||0, code_barre:f.get('codeBarre')||''});
+    await dbUpdate('articles', id, {nom:a.nom, type:a.type, unite:a.unite, prix_unitaire:a.prix_unitaire, seuil_min:a.seuil_min, code_barre:a.code_barre});
+    closeModal(); render();
+  };
+  document.getElementById('modal-delete').onclick = async ()=>{
+    const refs = [];
+    if(state.commandes_achat.some(c=>c.article_id===id)) refs.push('des achats');
+    if(state.commandes_vente.some(v=>v.article_id===id)) refs.push('des ventes');
+    if(state.mouvements.some(m=>m.article_id===id)) refs.push('des mouvements');
+    if(state.nomenclature_lignes.some(l=>l.article_id===id)) refs.push('des ingrédients de recette');
+    if(state.nomenclatures.some(n=>n.article_produit_id===id)) refs.push('une recette (produit fabriqué)');
+    if(state.stock.some(s=>s.article_id===id && s.quantite!==0)) refs.push('un stock non nul');
+    if(refs.length){
+      alert("Impossible de supprimer cet article : il est utilisé dans "+refs.join(', ')+".\n\nSi c'est un doublon, utilisez plutôt \"Articles en double\" pour le fusionner. Sinon, videz d'abord le stock et les opérations liées (onglet Journal / Zone dangereuse).");
+      return;
+    }
+    if(!confirm('Supprimer définitivement l\'article "'+a.nom+'" ?')) return;
+    for(const s of state.stock.filter(x=>x.article_id===id)){ state.stock=state.stock.filter(x=>x.id!==s.id); await dbDelete('stock', s.id); }
+    state.articles = state.articles.filter(x=>x.id!==id);
+    await dbDelete('articles', id);
+    closeModal(); render();
+  };
+}
+
+function openEditSite(id){
+  const s = state.sites.find(x=>x.id===id); if(!s) return;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier le site <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-site">
+        <label>Nom<input type="text" name="nom" value="${(s.nom||'').replace(/"/g,'&quot;')}" required></label>
+        <label>Type<select name="type"><option value="vente" ${s.type==='vente'?'selected':''}>Vente</option><option value="production" ${s.type==='production'?'selected':''}>Production</option><option value="mixte" ${s.type==='mixte'?'selected':''}>Mixte</option></select></label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-outline" id="modal-delete">Supprimer ce site</button>
+          <button type="button" class="btn" id="modal-cancel">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-site').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    Object.assign(s, {nom:f.get('nom'), type:f.get('type')});
+    await dbUpdate('sites', id, {nom:s.nom, type:s.type});
+    closeModal(); render();
+  };
+  document.getElementById('modal-delete').onclick = async ()=>{
+    const refs = [];
+    if(state.commandes_achat.some(c=>c.site_id===id)) refs.push('des achats');
+    if(state.commandes_vente.some(v=>v.site_id===id)) refs.push('des ventes');
+    if(state.mouvements.some(m=>m.site_id===id)) refs.push('des mouvements');
+    if(state.ordres_production.some(o=>o.site_id===id)) refs.push('des ordres de production');
+    if(state.stock.some(x=>x.site_id===id && x.quantite!==0)) refs.push('un stock non nul');
+    if(refs.length){
+      alert("Impossible de supprimer ce site : il est utilisé dans "+refs.join(', ')+".\n\nVidez d'abord le stock et les opérations liées à ce site (ou utilisez la Zone dangereuse pour tout réinitialiser).");
+      return;
+    }
+    if(!confirm('Supprimer définitivement le site "'+s.nom+'" ?')) return;
+    for(const st of state.stock.filter(x=>x.site_id===id)){ state.stock=state.stock.filter(x=>x.id!==st.id); await dbDelete('stock', st.id); }
+    state.sites = state.sites.filter(x=>x.id!==id);
+    await dbDelete('sites', id);
+    closeModal(); render();
+  };
+}
+
+function openEditFournisseur(id){
+  const f0 = state.fournisseurs.find(x=>x.id===id); if(!f0) return;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <h2>Modifier le fournisseur <button class="modal-close" id="modal-x">×</button></h2>
+      <form id="form-edit-fournisseur">
+        <label>Nom<input type="text" name="nom" value="${(f0.nom||'').replace(/"/g,'&quot;')}" required></label>
+        <label>Contact<input type="text" name="contact" value="${(f0.contact||'').replace(/"/g,'&quot;')}"></label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-outline" id="modal-delete">Supprimer ce fournisseur</button>
+          <button type="button" class="btn" id="modal-cancel">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+  bindModalClose();
+  document.getElementById('form-edit-fournisseur').onsubmit = async e=>{
+    e.preventDefault();
+    const f = new FormData(e.target);
+    Object.assign(f0, {nom:f.get('nom'), contact:f.get('contact')});
+    await dbUpdate('fournisseurs', id, {nom:f0.nom, contact:f0.contact});
+    closeModal(); render();
+  };
+  document.getElementById('modal-delete').onclick = async ()=>{
+    if(state.commandes_achat.some(c=>c.fournisseur_id===id)){
+      alert("Impossible de supprimer ce fournisseur : il est lié à des achats enregistrés.");
+      return;
+    }
+    if(!confirm('Supprimer définitivement le fournisseur "'+f0.nom+'" ?')) return;
+    state.fournisseurs = state.fournisseurs.filter(x=>x.id!==id);
+    await dbDelete('fournisseurs', id);
+    closeModal(); render();
+  };
+}
+
 function bindModalClose(){
   const ov = document.getElementById('modal-overlay');
   ov.onclick = (e)=>{ if(e.target===ov) closeModal(); };
@@ -1179,6 +1310,9 @@ function bindHandlers(){
   document.querySelectorAll('[data-edit-vente]').forEach(btn=>btn.onclick=()=>openEditVente(btn.dataset.editVente));
   document.querySelectorAll('[data-edit-prod]').forEach(btn=>btn.onclick=()=>openEditProd(btn.dataset.editProd));
   document.querySelectorAll('[data-edit-mvt]').forEach(btn=>btn.onclick=()=>openEditMvt(btn.dataset.editMvt));
+  document.querySelectorAll('[data-edit-article]').forEach(btn=>btn.onclick=()=>openEditArticle(btn.dataset.editArticle));
+  document.querySelectorAll('[data-edit-site]').forEach(btn=>btn.onclick=()=>openEditSite(btn.dataset.editSite));
+  document.querySelectorAll('[data-edit-fournisseur]').forEach(btn=>btn.onclick=()=>openEditFournisseur(btn.dataset.editFournisseur));
 
   document.querySelectorAll('[data-merge-group]').forEach(btn=>btn.onclick=async ()=>{
     const gi = btn.dataset.mergeGroup;
