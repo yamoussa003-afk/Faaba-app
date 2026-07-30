@@ -184,20 +184,24 @@ async function loadLocal(){
   }
 }
 
+function dbError(table, action, error){
+  console.error(table, error);
+  alert("Erreur lors de l'enregistrement ("+action+" sur '"+table+"') :\n\n"+(error?.message||error)+"\n\nVotre modification n'a probablement PAS été sauvegardée sur le serveur. Vérifiez votre connexion et réessayez ; si ça persiste, envoyez-moi ce message exact.");
+}
 async function dbClearTable(table){
-  if(sb){ const {error} = await sb.from(table).delete().neq('id','__never__'); if(error) console.error(table, error); }
+  if(sb){ const {error} = await sb.from(table).delete().neq('id','__never__'); if(error) dbError(table,'suppression groupée',error); }
   else { await saveLocal(); }
 }
 async function dbInsert(table, row){
-  if(sb){ const {error} = await sb.from(table).insert(row); if(error) console.error(table, error); }
+  if(sb){ const {error} = await sb.from(table).insert(row); if(error) dbError(table,'ajout',error); }
   else { await saveLocal(); }
 }
 async function dbUpdate(table, id, patch){
-  if(sb){ const {error} = await sb.from(table).update(patch).eq('id', id); if(error) console.error(table, error); }
+  if(sb){ const {error} = await sb.from(table).update(patch).eq('id', id); if(error) dbError(table,'modification',error); }
   else { await saveLocal(); }
 }
 async function dbDelete(table, id){
-  if(sb){ const {error} = await sb.from(table).delete().eq('id', id); if(error) console.error(table, error); }
+  if(sb){ const {error} = await sb.from(table).delete().eq('id', id); if(error) dbError(table,'suppression',error); }
   else { await saveLocal(); }
 }
 async function dbUpsertSingleton(table, row){
@@ -624,7 +628,10 @@ function renderProduction(){
       const coutUnitaire = n.quantite_produite>0 ? coutTotal/n.quantite_produite : 0;
       const prixVente = articleObj(n.article_produit_id)?.prix_unitaire || 0;
       const marge = prixVente>0 ? ((prixVente-coutUnitaire)/prixVente*100) : null;
-      return `<h3>${n.nom} → ${articleName(n.article_produit_id)} (x${n.quantite_produite})</h3>
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <h3 style="margin:0">${n.nom} → ${articleName(n.article_produit_id)} (x${n.quantite_produite})</h3>
+        <button class="btn btn-sm btn-danger-outline" data-delete-recette="${n.id}">Supprimer la recette</button>
+      </div>
       <table><tr><th>Ingrédient</th><th>Quantité</th><th>Coût</th></tr>
       ${lignes.map(l=>`<tr><td>${articleName(l.article_id)}</td><td>${l.quantite} ${articleObj(l.article_id)?.unite||''}</td><td class="muted">${fmt(l.quantite*(articleObj(l.article_id)?.prix_unitaire||0))}</td></tr>`).join('')}
       </table>
@@ -867,6 +874,23 @@ function findDuplicateArticleGroups(){
     (groups[key] = groups[key]||[]).push(a);
   });
   return Object.values(groups).filter(g=>g.length>1);
+}
+
+async function deleteRecette(id){
+  const n = state.nomenclatures.find(x=>x.id===id); if(!n) return;
+  const usedInProd = state.ordres_production.filter(o=>o.nomenclature_id===id).length;
+  if(usedInProd){
+    if(!confirm('Cette recette a été utilisée dans '+usedInProd+' ordre(s) de production déjà enregistrés. Ces ordres resteront dans l\'historique mais n\'afficheront plus le nom de la recette. Continuer la suppression ?')) return;
+  } else {
+    if(!confirm('Supprimer définitivement la recette "'+n.nom+'" ?')) return;
+  }
+  for(const l of state.nomenclature_lignes.filter(x=>x.nomenclature_id===id)){
+    state.nomenclature_lignes = state.nomenclature_lignes.filter(x=>x.id!==l.id);
+    await dbDelete('nomenclature_lignes', l.id);
+  }
+  state.nomenclatures = state.nomenclatures.filter(x=>x.id!==id);
+  await dbDelete('nomenclatures', id);
+  render();
 }
 
 async function mergeArticleGroup(keepId, mergeIds){
@@ -1313,6 +1337,7 @@ function bindHandlers(){
   document.querySelectorAll('[data-edit-article]').forEach(btn=>btn.onclick=()=>openEditArticle(btn.dataset.editArticle));
   document.querySelectorAll('[data-edit-site]').forEach(btn=>btn.onclick=()=>openEditSite(btn.dataset.editSite));
   document.querySelectorAll('[data-edit-fournisseur]').forEach(btn=>btn.onclick=()=>openEditFournisseur(btn.dataset.editFournisseur));
+  document.querySelectorAll('[data-delete-recette]').forEach(btn=>btn.onclick=()=>deleteRecette(btn.dataset.deleteRecette));
 
   document.querySelectorAll('[data-merge-group]').forEach(btn=>btn.onclick=async ()=>{
     const gi = btn.dataset.mergeGroup;
