@@ -922,7 +922,11 @@ async function resetAllOperations(){
 }
 
 async function resetEverything(){
-  for(const t of TABLES){
+  // Ordre important : les tables qui référencent d'autres tables (clés étrangères) doivent être vidées
+  // AVANT les tables qu'elles référencent, sinon la base de données bloque la suppression.
+  const order = ['mouvements','commandes_achat','commandes_vente','ordres_production',
+    'nomenclature_lignes','stock','nomenclatures','articles','sites','fournisseurs','rubriques','previsions'];
+  for(const t of order){
     await dbClearTable(t);
     state[t] = [];
   }
