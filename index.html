@@ -921,6 +921,18 @@ async function resetAllOperations(){
   render();
 }
 
+async function resetEverything(){
+  for(const t of TABLES){
+    await dbClearTable(t);
+    state[t] = [];
+  }
+  state.bsic = {id:'singleton', plafond:0, taux_annuel:0, solde_utilise:0};
+  state.meta = {id:'singleton', solde_initial:0};
+  await dbUpsertSingleton('bsic', state.bsic);
+  await dbUpsertSingleton('meta', state.meta);
+  render();
+}
+
 function renderParametres(){
   return `
   <div class="section card">
@@ -987,6 +999,8 @@ function renderParametres(){
     <h2 style="color:var(--danger)">Zone dangereuse</h2>
     <p class="muted">Supprime définitivement tous les achats, ventes, ordres de production et mouvements de stock (le stock repart à zéro). Les articles, sites, fournisseurs et recettes sont conservés. Action irréversible.</p>
     <button class="btn btn-danger-outline" id="btn-reset-ops">Vider toutes les opérations enregistrées</button>
+    <p class="muted" style="margin-top:16px">Supprime absolument tout : articles, sites, fournisseurs, recettes, achats, ventes, production, mouvements, trésorerie. L'application repart comme neuve, vide. Action irréversible.</p>
+    <button class="btn btn-danger-outline" id="btn-reset-all" style="background:var(--danger);color:#fff">Tout réinitialiser (usine)</button>
   </div>`;
 }
 
@@ -1355,6 +1369,13 @@ function bindHandlers(){
     if(saisie !== 'SUPPRIMER'){ if(saisie!==null) alert('Annulé — le texte ne correspond pas.'); return; }
     btnReset.disabled = true; btnReset.textContent = 'Suppression en cours…';
     await resetAllOperations();
+  };
+  const btnResetAll = document.getElementById('btn-reset-all');
+  if(btnResetAll) btnResetAll.onclick = async ()=>{
+    const saisie = prompt('Pour confirmer la RÉINITIALISATION TOTALE de l\'application (articles, sites, fournisseurs, recettes, achats, ventes, production, mouvements, trésorerie — absolument tout), tapez EXACTEMENT : REINITIALISER');
+    if(saisie !== 'REINITIALISER'){ if(saisie!==null) alert('Annulé — le texte ne correspond pas.'); return; }
+    btnResetAll.disabled = true; btnResetAll.textContent = 'Réinitialisation en cours…';
+    await resetEverything();
   };
 
   const fSearch = document.getElementById('form-stock-search');
